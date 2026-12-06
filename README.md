@@ -6,6 +6,8 @@ A Swift implementation of [SequenceHash](https://github.com/C2SP/C2SP/blob/3bc97
 
 Version 0.x: the API may still change, and the package has **not been independently audited**. Only SequenceHash and SequenceMAC over SHA-256 are supported.
 
+**The implementation has not landed yet:** this version defines the API, and every entry point currently traps. No release is tagged.
+
 Specification pins:
 
 - Spec: `C2SP/C2SP` `sequencehash.md` @ `3bc97b2329fee167f7ff39efbbbc316c84876105` (v1.0.0)
@@ -13,11 +15,12 @@ Specification pins:
 
 ## Installation
 
-Add the package and the `SequenceHashing` product to your manifest:
+Once 0.1.0 is tagged, add the package, swift-crypto and the `SequenceHashing` product to your manifest:
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/germ-network/swift-sequencehash.git", from: "0.1.0")
+  .package(url: "https://github.com/germ-network/swift-sequencehash.git", from: "0.1.0"),
+  .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.0"),
 ],
 targets: [
   .target(
@@ -30,7 +33,7 @@ targets: [
 ]
 ```
 
-`SHA256` comes from [swift-crypto](https://github.com/apple/swift-crypto) (CryptoKit on Apple platforms), so your target depends on swift-crypto directly on Linux. This package requires swift-crypto 5.x.
+`SHA256` comes from [swift-crypto](https://github.com/apple/swift-crypto) (CryptoKit on Apple platforms), so your target depends on swift-crypto directly. This package requires swift-crypto 5.x.
 
 Minimum platforms: macOS 10.15, iOS 13.2, watchOS 6.1, tvOS 13.2, Mac Catalyst 13.2. Swift 6.2 or later.
 
@@ -66,7 +69,7 @@ Give each distinct use its own customization string. The API has no default; pas
 
 ## The supported hash set is sealed at compile time only
 
-`SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`, a protocol that outside code cannot conform to, so only the SHA-256 conformance in this package can be used. The seal is enforced by the compiler only. Unsafe code, or a `@testable import` of a debug build, can bypass it; do not rely on it as a runtime guarantee.
+`SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`, a protocol that outside code cannot usefully conform to: a conformance needs a support value only this package can create, and a faked one traps when a hash or MAC is created. Only the SHA-256 conformance in this package can be used. The seal is enforced by the compiler only. Unsafe code, or a `@testable import` of a debug build, can bypass it; do not rely on it as a runtime guarantee.
 
 ## License
 
