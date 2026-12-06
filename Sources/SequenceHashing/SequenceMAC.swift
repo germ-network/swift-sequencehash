@@ -1,0 +1,83 @@
+import Crypto
+
+#if canImport(FoundationEssentials)
+  import FoundationEssentials
+#else
+  import Foundation
+#endif
+
+/// C2SP SequenceMAC v1.0.0: a keyed, unambiguous authentication code over a sequence of byte
+/// strings.
+///
+/// Item boundaries are part of the input, as with ``SequenceHash``. Keys must be at least
+/// 32 bytes. Verify a received code with ``isValidAuthenticationCode(_:)`` rather than
+/// comparing bytes yourself; it requires exactly the hash's output length and compares in
+/// constant time.
+///
+/// The value stores no key bytes, only hasher states derived from the key. Those states,
+/// and copies of this value, are key-equivalent and are not zeroized.
+///
+/// ```swift
+/// import Crypto  // SHA256 and SymmetricKey come from swift-crypto (CryptoKit on Apple platforms)
+/// import Foundation
+/// import SequenceHashing
+///
+/// var mac = try SequenceMAC<SHA256>(key: key, customization: Data("com.example.receipt.v1".utf8))
+/// mac.appendItem(header)
+/// mac.appendItem(body)
+/// let code = mac.finalize()
+/// ```
+public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
+  private var function: SequenceFunction<H>
+
+  /// Creates an empty sequence MAC keyed by `key` and bound to `customization`.
+  ///
+  /// - Throws: ``SequenceMACError/keyTooShort`` if `key` is shorter than 32 bytes.
+  public init(key: SymmetricKey, customization: some DataProtocol) throws(SequenceMACError) {
+    // Evaluated so that a conformance faking its support token traps here.
+    _ = H.sequenceHashSupport
+    fatalError("not implemented")
+  }
+
+  /// Adds `item` as the next item in the sequence. One call is one item.
+  ///
+  /// Calls do not concatenate: `appendItem(a); appendItem(b)` is the sequence `[a, b]`, not
+  /// `[a + b]`. An empty `item` is an item, not a no-op. An item can be at most `Int.max`
+  /// bytes, and a MAC at most `UInt64.max` items.
+  public mutating func appendItem(_ item: some DataProtocol) {
+    function.append(item)
+  }
+
+  /// Returns the authentication code of the items appended so far.
+  ///
+  /// Does not consume or reset the MAC: you can keep appending and finalize again.
+  public func finalize() -> H.Digest {
+    function.finalize()
+  }
+
+  /// Returns whether `code` is the authentication code of the items appended so far.
+  ///
+  /// Returns `false` unless `code` is exactly the hash's output length; compares in
+  /// constant time.
+  public func isValidAuthenticationCode(_ code: some ContiguousBytes) -> Bool {
+    fatalError("not implemented")
+  }
+
+  /// Returns the authentication code of `items`, each element one item, keyed by `key` and
+  /// bound to `customization`.
+  ///
+  /// Order matters: pass an ordered sequence, not a `Set` or a dictionary view.
+  ///
+  /// - Throws: ``SequenceMACError/keyTooShort`` if `key` is shorter than 32 bytes.
+  public static func authenticationCode(
+    for items: some Sequence<some DataProtocol>,
+    using key: SymmetricKey,
+    customization: some DataProtocol
+  ) throws(SequenceMACError) -> H.Digest {
+    var mac = try SequenceMAC(key: key, customization: customization)
+    for item in items {
+      mac.appendItem(item)
+    }
+    return mac.finalize()
+  }
+}
