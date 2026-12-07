@@ -122,39 +122,21 @@ func checkMAC(_ input: FuzzInput) {
   let keyIsTooShort = input.key.count < 32
   let itemBytes = input.items.map(\.bytes)
 
-  var mac: SequenceMAC<SHA256>
-  do throws(SequenceMACError) {
-    mac = try SequenceMAC(key: key, customization: input.customization)
-    precondition(!keyIsTooShort, "a key under 32 bytes was accepted")
-  } catch {
-    precondition(error == .keyTooShort && keyIsTooShort, "a key of 32 bytes or more was rejected")
-    do throws(SequenceMACError) {
-      _ = try SequenceMAC<SHA256>.authenticationCode(
-        for: itemBytes,
-        using: key,
-        customization: input.customization
-      )
-      preconditionFailure("the one-shot code accepted a key under 32 bytes")
-    } catch {
-      precondition(error == .keyTooShort, "unexpected error")
-    }
-    return
-  }
+  let streaming = try? SequenceMAC<SHA256>(key: key, customization: input.customization)
+  let oneShotCode = try? SequenceMAC<SHA256>.authenticationCode(
+    for: itemBytes,
+    using: key,
+    customization: input.customization
+  )
+  precondition((streaming == nil) == keyIsTooShort, "the streaming MAC mishandled a key length")
+  precondition((oneShotCode == nil) == keyIsTooShort, "the one-shot code mishandled a key length")
+  guard var mac = streaming, let oneShot = oneShotCode else { return }
 
   for item in itemBytes {
     mac.appendItem(item)
   }
   let tag = Array(mac.finalize())
-  do throws(SequenceMACError) {
-    let oneShot = try SequenceMAC<SHA256>.authenticationCode(
-      for: itemBytes,
-      using: key,
-      customization: input.customization
-    )
-    precondition(Array(oneShot) == tag, "streaming code differs from one-shot code")
-  } catch {
-    preconditionFailure("the one-shot code rejected a key the streaming MAC accepted")
-  }
+  precondition(Array(oneShot) == tag, "streaming code differs from one-shot code")
   precondition(mac.isValidAuthenticationCode(tag), "a correct code did not verify")
 
   var flipped = tag

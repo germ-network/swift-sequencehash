@@ -40,16 +40,11 @@ jobs:
           echo "seed=$seed runs=$runs"
           swift --version
           grep -A6 '"swift-crypto"' Tests/Fuzz/Package.resolved | grep '"version"'
+          fuzzer=Tests/Fuzz/.build/release/SequenceHashFuzz
+          [ -x "$fuzzer" ] || { echo "fuzzer binary missing"; exit 1; }
           log="$RUNNER_TEMP/fuzz.log"
           status=0
-          Tests/Fuzz/.build/release/SequenceHashFuzz -runs="$runs" -seed="$seed" \
-            -max_len=256 -artifact_prefix="$RUNNER_TEMP/" >"$log" 2>&1 || status=$?
-          if [ "$status" -ne 0 ]; then
-            echo "fuzzer failed"
-            exit 1
-          fi
-          if ! grep -q "Done $runs runs" "$log"; then
-            echo "fuzzer did not complete $runs runs"
-            exit 1
-          fi
-          echo "passed"
+          "$fuzzer" -runs="$runs" -seed="$seed" -max_len=256 -artifact_prefix="$RUNNER_TEMP/" \
+            >"$log" 2>&1 || status=$?
+          [ "$status" -eq 0 ]
+          grep -q "Done $runs runs" "$log"

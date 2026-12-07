@@ -3,24 +3,26 @@
 # package at $1 (default: this repository). Each violation is printed as
 # "<rule>: <path from the package root>:<line>: <code>" and makes the script exit 1.
 #
-# Rules: wrapping-arithmetic, byte-equality, unsafe-api,
-# unscannable-syntax, manifest-dependency, manifest-plugin, manifest-mutation,
-# manifest-strict-safety. Force unwraps are enforced by swift-format (Sources/.swift-format)
-# and banned conformances by the test suite.
+# Force unwraps are enforced by swift-format (Sources/.swift-format) and banned
+# conformances by the test suite.
 #
 # The scan is line based. Lines whose first non-blank characters are `//` are skipped;
 # every other line is scanned whole, so rule text in a trailing comment or a string is
 # a violation. Constructs a line scan cannot see into (block comments, multi-line and
-# raw strings, regex literals, bare carriage returns) are reported as
-# unscannable-syntax and not scanned further.
+# raw strings, regex literals, bare carriage returns) are reported as unscannable-syntax
+# and not scanned further; so is a file with a NUL byte, which some awks stop reading at.
 #
 # Accepted limits: there is no type checking, so byte-equality is an allow-list of
 # (file, expression text) pairs, each usable once and matched as text, so an operator
-# of higher precedence beside an entry is a review item. Implicit pattern matching
-# (`switch` over bytes), `contains`, `ReportingOverflow` arithmetic, C functions and
-# pointer subscripts used under an `unsafe` marker are not restricted, nor are
-# manifest `path:`/`sources:` settings; a pointer escaping its closure is a review item.
+# of higher precedence beside an entry is a review item. Equality spelled as ordering or
+# lookup (`lexicographicallyPrecedes`, `firstIndex(of:)`, set or dictionary lookup,
+# XOR-and-compare), implicit pattern matching (`switch` over bytes), `contains`,
+# `ReportingOverflow` arithmetic, masking shifts (`&<<`, `&>>`), C functions and pointer
+# subscripts used under an `unsafe` marker are not restricted, nor are manifest
+# `path:`/`sources:` settings or the version requirement of the dependency; a pointer
+# escaping its closure is a review item.
 set -euo pipefail
+export LC_ALL=C
 
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 [ $# -le 1 ] && [ -d "$root/Sources" ] && [ -f "$root/Package.swift" ] || {
@@ -30,13 +32,7 @@ root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 
 read -r -d '' scan <<'AWK' || true
 function report(rule, text) {
-  printf "%s: %s:%d: %s\n", rule, rel, FNR, text
-}
-
-function fill(n,   s) {
-  s = ""
-  while (length(s) < n) s = s "_"
-  return s
+  printf "%s: %s:%d: %s\n", rule, FILENAME, FNR, text
 }
 
 function find_entry(s, e,   pos, i, abs, before, after) {
@@ -53,18 +49,18 @@ function find_entry(s, e,   pos, i, abs, before, after) {
 
 function strip_allowed(s,   i, p) {
   for (i = 1; i <= nallow; i++) {
-    if (allow_file[i] != rel || used[i]) continue
+    if (allow_file[i] != FILENAME || used[i]) continue
     p = find_entry(s, allow_text[i])
     if (p) {
       used[i] = 1
-      s = substr(s, 1, p - 1) fill(length(allow_text[i])) substr(s, p + length(allow_text[i]))
+      s = substr(s, 1, p - 1) "_" substr(s, p + length(allow_text[i]))
     }
   }
   return s
 }
 
 function has_unsafe_api(s,   rest, t) {
-  if (s ~ /@(un)?safe([^A-Za-z0-9_]|$)|\([[:space:]]*unsafe[[:space:]]*\)|@unchecked|Unmanaged|bindMemory|assumingMemoryBound|withMemoryRebound|\.load(Unaligned)?[[:space:]]*\(/) return 1
+  if (s ~ /@(un)?safe([^A-Za-z0-9_]|$)|\([[:space:]]*unsafe[[:space:]]*\)|@unchecked|Unmanaged|bindMemory|assumingMemoryBound|withMemoryRebound|\.load(Unaligned)?([^A-Za-z0-9_]|$)|withContiguousStorageIfAvailable|withContiguousMutableStorageIfAvailable|withCString|withUTF8|OpaquePointer|mutating:/) return 1
   rest = s
   while (match(rest, /[A-Za-z0-9_]+/)) {
     t = substr(rest, RSTART, RLENGTH)
@@ -82,8 +78,6 @@ BEGIN {
   allow_text[2] = "$0.count == H.Digest.byteCount"
   allow_file[3] = "Sources/SequenceHashing/SequenceMAC.swift"
   allow_text[3] = "finalize() == $0"
-  crypto_seen = 0
-  bad_entry = 0
 }
 
 {
@@ -98,46 +92,42 @@ BEGIN {
   }
   if (manifest) {
     scanned = scanned "\n" line
-    n = 0
-    rest = line
-    while (match(rest, /\.package[[:space:]]*\(/)) { n++; rest = substr(rest, RSTART + RLENGTH) }
-    if (n > 0) {
-      if (n == 1 && line ~ /\.package[[:space:]]*\([[:space:]]*url:[[:space:]]*"https:\/\/github\.com\/apple\/swift-crypto\.git"[[:space:]]*,/ && !crypto_seen) crypto_seen = 1
-      else { report("manifest-dependency", text); bad_entry = 1 }
-    }
+    t = line
+    n = gsub(/\.package[[:space:]]*\(/, "&", t)
+    if (n == 1 && line ~ /\.package[[:space:]]*\([[:space:]]*url:[[:space:]]*"https:\/\/github\.com\/apple\/swift-crypto\.git"[[:space:]]*,/ && !crypto_seen) crypto_seen = 1
+    else if (n > 0) report("manifest-dependency", text)
+    if (line ~ /binaryTarget|systemLibrary/) report("manifest-dependency", text)
     if (index(tolower(line), "plugin")) report("manifest-plugin", text)
-    if (line ~ /(^|[^A-Za-z0-9_.])package([^A-Za-z0-9_:]|$)/ && text !~ /^let package = Package\($/) report("manifest-mutation", text)
+    if (text !~ /^let package = Package\($/ && (line ~ /(^|[^A-Za-z0-9_.])package([^A-Za-z0-9_:]|$)/ || line ~ /Package[[:space:]]*[(.]/)) report("manifest-mutation", text)
     if (has_unsafe_api(line)) report("unsafe-api", text)
     next
   }
   if (line ~ /(^|[^&])&[-+*]/ || index(line, "truncatingIfNeeded")) report("wrapping-arithmetic", text)
-  if (strip_allowed(line) ~ /==|!=|~=|elementsEqual|starts[[:space:]]*\([[:space:]]*with[[:space:]]*:/) report("byte-equality", text)
+  if (strip_allowed(line) ~ /==|!=|~=|elementsEqual|starts[[:space:]]*\(/) report("byte-equality", text)
   if (has_unsafe_api(line)) report("unsafe-api", text)
 }
 
 END {
   if (!manifest) exit
-  if (!crypto_seen && !bad_entry) printf "manifest-dependency: %s:0: no swift-crypto dependency\n", rel
-  if (!index(scanned, ".strictMemorySafety(),")) printf "manifest-strict-safety: %s:0: missing .strictMemorySafety(),\n", rel
-  if (!index(scanned, ".treatWarning(\"StrictMemorySafety\", as: .error),")) printf "manifest-strict-safety: %s:0: missing .treatWarning(\"StrictMemorySafety\", as: .error),\n", rel
+  if (!crypto_seen) printf "manifest-dependency: %s:0: no swift-crypto dependency\n", FILENAME
+  if (!index(scanned, ".strictMemorySafety(),")) printf "manifest-strict-safety: %s:0: missing .strictMemorySafety(),\n", FILENAME
+  if (!index(scanned, ".treatWarning(\"StrictMemorySafety\", as: .error),")) printf "manifest-strict-safety: %s:0: missing .treatWarning(\"StrictMemorySafety\", as: .error),\n", FILENAME
 }
 AWK
 
-violations=""
-add() {
-  violations="$violations$1"$'\n'
+cd "$root"
+# shellcheck disable=SC2016 # expanded by the inner shell
+nul_check='for f; do [ "$(wc -c <"$f")" -eq "$(tr -d "\000" <"$f" | wc -c)" ] || echo "unscannable-syntax: $f:0: NUL byte"; done'
+violations=$(
+  find Sources Package.swift -name '*.swift' -exec sh -c "$nul_check" sh {} + &&
+    find Sources -name '*.swift' -exec awk "$scan" {} + &&
+    awk -v manifest=1 "$scan" Package.swift
+) || {
+  echo "$0: scan failed" >&2
+  exit 2
 }
 
-cd "$root"
-files=$(find Sources -name '*.swift' | LC_ALL=C sort)
-while IFS= read -r file; do
-  out=$(LC_ALL=C awk -v rel="$file" -f <(printf '%s\n' "$scan") "$file")
-  if [ -n "$out" ]; then add "$out"; fi
-done <<<"$files"
-out=$(LC_ALL=C awk -v rel=Package.swift -v manifest=1 -f <(printf '%s\n' "$scan") Package.swift)
-if [ -n "$out" ]; then add "$out"; fi
-
 if [ -n "$violations" ]; then
-  printf '%s' "$violations"
+  printf '%s\n' "$violations"
   exit 1
 fi
