@@ -129,12 +129,12 @@ struct PreimageTests {
 
   /// For SequenceMAC, the inner and outer hashers absorb exactly the spec formula with
   /// K_I = Derive(K, H, 0x55) and K_O = Derive(K, H, 0xaa), each key block once, for
-  /// 32-, 64- and 65-byte keys.
+  /// 32-, 64- and 65-byte keys, including a key and customization both longer than a block.
   @Test
   func macStreamsMatchSpecFormula() {
-    let customization: [UInt8] = [0x01, 0x02]
-    for keyLength in [32, 64, 65] {
+    for (keyLength, customizationLength) in [(32, 2), (64, 2), (65, 2), (65, 65)] {
       let key = (0..<keyLength).map { UInt8(truncatingIfNeeded: $0 + 1) }
+      let customization = (0..<customizationLength).map { UInt8(truncatingIfNeeded: $0 + 0x80) }
       let function = key.withUnsafeBytes {
         SequenceFunction<RecordingHash>(
           key: $0, customization: customization, function: .sequenceMAC)
