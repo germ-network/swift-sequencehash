@@ -22,26 +22,51 @@ struct NegativeTests {
   }
 
   /// Codes of 0, 1, 31, 33 and 64 bytes are rejected, by the running MAC.
-  @Test(.disabled("not implemented"))
-  func codesOfWrongLengthAreRejected() {
+  @Test
+  func codesOfWrongLengthAreRejected() throws {
     let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: 32))
-    let mac = try? SequenceMAC<SHA256>(key: key, customization: [UInt8]())
-    _ = mac?.isValidAuthenticationCode([UInt8](repeating: 0, count: 31))
-    Issue.record("not implemented")
+    var mac = try SequenceMAC<SHA256>(key: key, customization: [UInt8]())
+    mac.appendItem([0x01, 0x02])
+    let valid = Array(mac.finalize())
+
+    for length in [0, 1, 31] {
+      #expect(!mac.isValidAuthenticationCode(Array(valid.prefix(length))))
+    }
+    #expect(!mac.isValidAuthenticationCode(valid + [0x00]))
+    #expect(!mac.isValidAuthenticationCode(valid + valid))
+    for length in [0, 1, 31, 33, 64] {
+      #expect(!mac.isValidAuthenticationCode([UInt8](repeating: 0, count: length)))
+    }
   }
 
   /// Flipping any single bit of a valid code makes it invalid.
-  @Test(.disabled("not implemented"))
-  func codesWithAnyFlippedBitAreRejected() {
-    Issue.record("not implemented")
+  @Test
+  func codesWithAnyFlippedBitAreRejected() throws {
+    let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: 32))
+    var mac = try SequenceMAC<SHA256>(key: key, customization: [UInt8]())
+    mac.appendItem([0x01, 0x02])
+    let valid = Array(mac.finalize())
+
+    for byteIndex in valid.indices {
+      for bit in 0..<8 {
+        var flipped = valid
+        flipped[byteIndex] ^= UInt8(1 << bit)
+        #expect(!mac.isValidAuthenticationCode(flipped))
+      }
+    }
   }
 
   /// The code from finalize() verifies, by the running MAC.
-  @Test(.disabled("not implemented"))
-  func correctCodeIsAccepted() {
+  @Test
+  func correctCodeIsAccepted() throws {
     let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: 32))
-    let mac = try? SequenceMAC<SHA256>(key: key, customization: [UInt8]())
-    _ = mac.map { $0.isValidAuthenticationCode($0.finalize()) }
-    Issue.record("not implemented")
+    var mac = try SequenceMAC<SHA256>(key: key, customization: [UInt8]())
+    let emptyCode = mac.finalize()
+    #expect(mac.isValidAuthenticationCode(emptyCode))
+    mac.appendItem([0x01, 0x02])
+    let code = mac.finalize()
+    #expect(mac.isValidAuthenticationCode(code))
+    #expect(mac.isValidAuthenticationCode(Array(code)))
+    #expect(!mac.isValidAuthenticationCode(emptyCode))
   }
 }
