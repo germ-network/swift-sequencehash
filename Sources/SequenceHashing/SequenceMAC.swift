@@ -14,13 +14,20 @@ import Crypto
 /// comparing bytes yourself; it requires exactly the hash's output length and compares in
 /// constant time.
 ///
+/// Lengths and the item count are limited to 64 bits, which the spec permits ("EncodeMSBF":
+/// "Implementations MAY impose upper bounds smaller than (2^128) - 1"). Within those limits
+/// the output equals that of an implementation using the full 128-bit range; see
+/// ``appendItem(_:)`` for the limits.
+///
 /// The value stores no key bytes, only hasher states derived from the key. Those states,
 /// and copies of this value, are key-equivalent and are not zeroized.
 ///
-/// The spec says implementations SHOULD zeroize `K`, `K_I` and `K_O`. `K` stays in the
-/// caller's `SymmetricKey`, and `K_I` and `K_O` are fed to the hasher without being copied
-/// into a block. Deviation: for a key longer than the hash's block size (64 bytes for
-/// SHA-256), the spec hashes the key first, and that digest is held briefly and not zeroized.
+/// The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O`
+/// when no longer needed for computations." `K` stays in the caller's `SymmetricKey`, and
+/// `K_I` and `K_O` are fed to the hasher without being copied into a block. Deviation: for
+/// a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive")
+/// states "Inputs that are longer than the block size of the underlying hash are hashed",
+/// and that digest, and the hasher that computes it, are held briefly and not zeroized.
 ///
 /// ```swift
 /// import Crypto  // SHA256 and SymmetricKey come from swift-crypto (CryptoKit on Apple platforms)
@@ -41,14 +48,24 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
   public init(key: SymmetricKey, customization: some DataProtocol) throws(SequenceMACError) {
     // Evaluated so that a conformance faking its support token traps here.
     _ = H.sequenceHashSupport
-    fatalError("not implemented")
+    guard key.bitCount >= 256 else {
+      throw .keyTooShort
+    }
+    function = key.withUnsafeBytes {
+      SequenceFunction(key: $0, customization: customization, function: .sequenceMAC)
+    }
   }
 
-  /// Adds `item` as the next item in the sequence. One call is one item.
+  /// Adds `item` as the next item in the sequence.
   ///
-  /// Calls do not concatenate: `appendItem(a); appendItem(b)` is the sequence `[a, b]`, not
-  /// `[a + b]`. An empty `item` is an item, not a no-op. An item can be at most `Int.max`
-  /// bytes, and a MAC at most `UInt64.max` items.
+  /// One call is one item. Calls do not concatenate: `appendItem(a); appendItem(b)` is
+  /// the sequence `[a, b]`, not `[a + b]`. An empty `item` is an item, not a no-op.
+  ///
+  /// An item can be at most `Int.max` bytes and a MAC at most `UInt64.max` items;
+  /// exceeding either traps. SHA-256 also limits its input to 2^61 - 1 bytes (spec "Input
+  /// lengths" table). The inner hash absorbs 128 bytes, plus each item and 16 bytes per
+  /// item; this total is not checked. These limits are documented because the spec
+  /// ("Encode") states: "Implementation documentation MUST document input length limits."
   public mutating func appendItem(_ item: some DataProtocol) {
     function.append(item)
   }
@@ -65,7 +82,7 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
   /// Returns `false` unless `code` is exactly the hash's output length; compares in
   /// constant time.
   public func isValidAuthenticationCode(_ code: some ContiguousBytes) -> Bool {
-    fatalError("not implemented")
+    code.withUnsafeBytes { $0.count == H.Digest.byteCount && finalize() == $0 }
   }
 
   /// Returns the authentication code of `items`, each element one item, keyed by `key` and
