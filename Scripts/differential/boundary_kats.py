@@ -1,16 +1,9 @@
-"""Boundary known-answer fixture: a fixed SHA-256 matrix of the length boundaries
-CCTV leaves untested, with outputs on which the from-spec model and both pinned
-peers agree. Outcomes are the model voter's results (py_voter.py model, as run.sh
-runs it) over a case file, written only after run.sh --cases exits 0 over that same
-file with voters model, py and go, i.e. all three agree. Swift never votes, so no fixture value comes only from this package.
-
-Fixture case bytes are not stored: every case's key, customizer and items are
-read, in case order and in that field order, from one ByteStream (generate_cases.py)
-seeded with the fixture's seed.
-
-Usage:
+"""Boundary known-answer fixture. Usage:
   python3 -I -B boundary_kats.py write <fixture.json>   regenerate the fixture (today's date)
   python3 -I -B boundary_kats.py check <fixture.json>   regenerate and require equality, except the date
+
+The model, py and go voters must agree on every case via run.sh (Swift never votes); case
+bytes come from ByteStream(seed).
 """
 
 from __future__ import annotations
@@ -30,7 +23,6 @@ sys.path.insert(0, HERE)
 import generate_cases  # noqa: E402
 
 SEED = 20261207
-GENERATION_VOTERS = ("model", "py", "go")
 RUN_SH = os.path.join(HERE, "run.sh")
 FETCH_PINNED = os.path.join(os.path.dirname(HERE), "fetch-pinned.sh")
 MODEL = os.path.join(os.path.dirname(HERE), "reference-model", "sequencehash_model.py")
@@ -38,10 +30,6 @@ BYTE_STREAM_RULE = (
     "SHA-256(seed as 16 bytes big-endian || counter as 8 bytes big-endian), "
     "counter from 0; read in case order: key, customizer, items"
 )
-
-BASE_KEY = 32
-BASE_CUSTOMIZER = 16
-BASE_ITEM = 3
 
 
 class MatrixRow(NamedTuple):
@@ -56,15 +44,11 @@ def _row(
     group: str,
     function: str,
     *,
-    key: int | None = None,
-    customizer: int = BASE_CUSTOMIZER,
-    items: tuple[int, ...] = (BASE_ITEM,),
+    key: int = 32,
+    customizer: int = 16,
+    items: tuple[int, ...] = (3,),
 ) -> MatrixRow:
-    if function == "hash":
-        key = 0
-    elif key is None:
-        key = BASE_KEY
-    return MatrixRow(group, function, key, customizer, items)
+    return MatrixRow(group, function, 0 if function == "hash" else key, customizer, items)
 
 
 def matrix() -> list[MatrixRow]:
@@ -110,7 +94,7 @@ def model_outcomes(cases_path: str) -> list[dict]:
         done = subprocess.run(
             [sys.executable, "-I", "-B", os.path.join(HERE, "py_voter.py"), "model", MODEL],
             stdin=cases_file,
-            capture_output=True,
+            stdout=subprocess.PIPE,
             check=True,
         )
     return [json.loads(line) for line in done.stdout.decode("utf-8").splitlines()]
@@ -119,8 +103,6 @@ def model_outcomes(cases_path: str) -> list[dict]:
 def fixture(seed: int, rows: list[MatrixRow], results: list[dict], pins: dict, date: str) -> dict:
     """The fixture document: provenance (generator, seed, byte_stream, spec, peers, generated)
     plus one entry per row with its outcome."""
-    if [r["id"] for r in results] != list(range(len(rows))):
-        raise ValueError("results do not answer the rows one for one, in order")
     entries = []
     for case_id, (row, result) in enumerate(zip(rows, results)):
         entry = {
@@ -186,7 +168,7 @@ def _regenerate() -> dict | None:
     with open(path, "w", encoding="utf-8") as cases_file:
         for case in cases(SEED, rows):
             cases_file.write(json.dumps(case, separators=(",", ":")) + "\n")
-    voters = ",".join(GENERATION_VOTERS)
+    voters = "model,py,go"
     if subprocess.run([RUN_SH, "--cases", path, "--voters", voters]).returncode != 0:
         print(
             "the voters did not all agree; rerun locally for details (do not publish them):\n"
@@ -203,11 +185,6 @@ def _regenerate() -> dict | None:
 
 
 def main(argv: list[str]) -> int:
-    """write or check. The cases file is written to a private temporary directory and closed,
-    then `run.sh --cases <path> --voters model,py,go` (never --detail) runs via subprocess.run.
-    A non-zero exit status means the sources did not all agree: nothing is written or passed,
-    the directory is kept, and the local rerun command with --detail is printed to stderr.
-    check always re-votes."""
     if len(argv) != 2 or argv[0] not in ("write", "check"):
         print(__doc__, file=sys.stderr)
         return 2

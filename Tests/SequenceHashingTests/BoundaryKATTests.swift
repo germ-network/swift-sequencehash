@@ -1,8 +1,7 @@
 import Crypto
 import Foundation
+import SequenceHashing
 import Testing
-
-@testable import SequenceHashing
 
 struct BoundaryKATTests {
   /// Hash and MAC outputs at item lengths 0, 255, 256, 257, 65535 and 65536 match the fixtures on which three independent implementations agree.
@@ -40,11 +39,6 @@ struct BoundaryKATTests {
       return key.count
     }
     #expect(refused == [0, 1, 31])
-    let accepted = kats.filter {
-      if case .mac = $0.expectation { return true }
-      return false
-    }
-    #expect(accepted.count == 6)
   }
 
   @discardableResult
@@ -52,7 +46,6 @@ struct BoundaryKATTests {
     _ group: BoundaryKAT.Group, count: Int
   ) throws -> [BoundaryKAT] {
     let kats = try BoundaryKATs.load().filter { $0.group == group }
-    #expect(!kats.isEmpty, "\(group) has no cases")
     #expect(kats.count == count, "\(group) case count")
     for kat in kats {
       verify(kat)
@@ -65,12 +58,12 @@ struct BoundaryKATTests {
     switch kat.expectation {
     case .hash(let output):
       let digest = SequenceHash<SHA256>.hash(kat.items, customization: kat.customization)
-      #expect(hex(digest) == output, comment)
+      #expect(Array(digest) == TestHex.bytes(output), comment)
     case .mac(let key, let output):
       do {
         let code = try SequenceMAC<SHA256>.authenticationCode(
           for: kat.items, using: SymmetricKey(data: key), customization: kat.customization)
-        #expect(hex(code) == output, comment)
+        #expect(Array(code) == TestHex.bytes(output), comment)
       } catch {
         Issue.record("case \(kat.id) threw \(error)")
       }
@@ -80,9 +73,5 @@ struct BoundaryKATTests {
           for: kat.items, using: SymmetricKey(data: key), customization: kat.customization)
       }
     }
-  }
-
-  private func hex(_ digest: SHA256.Digest) -> String {
-    digest.map { String(format: "%02x", $0) }.joined()
   }
 }

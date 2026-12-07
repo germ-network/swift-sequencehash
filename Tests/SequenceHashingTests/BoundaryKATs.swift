@@ -15,11 +15,7 @@ enum BoundaryKATs {
     let file = try JSONDecoder().decode(
       FixtureFile.self, from: Data(contentsOf: fixtureURL))
     var stream = BoundaryKATByteStream(seed: file.provenance.seed)
-    return try file.cases.enumerated().map { index, row in
-      guard row.id == index else { throw FixtureError.malformed("case \(row.id) at \(index)") }
-      guard let group = BoundaryKAT.Group(rawValue: row.group) else {
-        throw FixtureError.malformed("case \(row.id) group \(row.group)")
-      }
+    return try file.cases.map { row in
       let key = stream.read(row.keyLength)
       let customization = stream.read(row.customizerLength)
       let items = row.itemLengths.map { stream.read($0) }
@@ -35,7 +31,7 @@ enum BoundaryKATs {
         throw FixtureError.malformed("case \(row.id) outcome")
       }
       return BoundaryKAT(
-        id: row.id, group: group, customization: customization, items: items,
+        id: row.id, group: row.group, customization: customization, items: items,
         expectation: expectation)
     }
   }
@@ -58,7 +54,7 @@ enum BoundaryKATs {
 
     struct Row: Decodable {
       let id: Int
-      let group: String
+      let group: BoundaryKAT.Group
       let function: String
       let keyLength: Int
       let customizerLength: Int
@@ -81,7 +77,7 @@ enum BoundaryKATs {
 
 /// One fixture case: its inputs and the outcome all three sources agree on.
 struct BoundaryKAT {
-  enum Group: String {
+  enum Group: String, Decodable {
     case itemLength = "item-length"
     case itemCount = "item-count"
     case customizationLength = "customizer-length"

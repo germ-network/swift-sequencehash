@@ -43,11 +43,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -n "$cases_file" ]]; then
-    if [[ -n "$seed" || -n "$count" || ! -f "$cases_file" ]]; then
-        echo "usage: $0 --cases FILE | --seed N --count M [--voters model,py,go,swift] [--detail]" >&2
-        exit 2
-    fi
+    [[ -z "$seed" && -z "$count" && -f "$cases_file" ]] || usage_error=1
 elif [[ -z "$seed" || -z "$count" ]]; then
+    usage_error=1
+fi
+if [[ -n "${usage_error:-}" ]]; then
     echo "usage: $0 --cases FILE | --seed N --count M [--voters model,py,go,swift] [--detail]" >&2
     exit 2
 fi
