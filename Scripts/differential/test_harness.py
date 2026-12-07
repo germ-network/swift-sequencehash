@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -154,29 +155,156 @@ class GeneratorCoverageTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
+    HEX_A = "a" * 64
+    HEX_B = "b" * 64
+
     def test_agreement_has_no_divergences(self):
         """Identical outputs and identical rejections across voters yield no divergence."""
-        self.fail("not implemented")
+        case_ids = [0, 1, 2]
+        recs = [
+            {"id": 0, "output": self.HEX_A},
+            {"id": 1, "reject": "key-too-short"},
+            {"id": 2, "output": self.HEX_B},
+        ]
+        results = {"model": recs, "py": [dict(r) for r in recs], "go": [dict(r) for r in recs]}
+        self.assertEqual(compare.compare(case_ids, results), [])
 
     def test_output_mismatch_is_a_divergence(self):
         """One voter with a different output yields a divergence naming that case."""
-        self.fail("not implemented")
+        case_ids = [10, 11]
+        results = {
+            "alpha_voter": [{"id": 10, "output": self.HEX_A}, {"id": 11, "output": self.HEX_A}],
+            "beta_voter": [{"id": 10, "output": self.HEX_A}, {"id": 11, "output": self.HEX_B}],
+        }
+        divs = compare.compare(case_ids, results)
+        self.assertEqual(len(divs), 1)
+        self.assertEqual(divs[0].case_id, 11)
+        self.assertEqual(divs[0].outcomes["alpha_voter"]["output"], self.HEX_A)
+        self.assertEqual(divs[0].outcomes["beta_voter"]["output"], self.HEX_B)
+
+        # Also check CLI summary-only vs --detail output.
+        with tempfile.TemporaryDirectory() as tmp:
+            cases_path = os.path.join(tmp, "cases.jsonl")
+            a_path = os.path.join(tmp, "a.jsonl")
+            b_path = os.path.join(tmp, "b.jsonl")
+            with open(cases_path, "w", encoding="utf-8") as fh:
+                for cid in case_ids:
+                    fh.write(json.dumps({"id": cid}) + "\n")
+            with open(a_path, "w", encoding="utf-8") as fh:
+                for rec in results["alpha_voter"]:
+                    fh.write(json.dumps(rec) + "\n")
+            with open(b_path, "w", encoding="utf-8") as fh:
+                for rec in results["beta_voter"]:
+                    fh.write(json.dumps(rec) + "\n")
+            script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare.py")
+            summary = subprocess.run(
+                [sys.executable, "-I", "-B", script, "--cases", cases_path, f"alpha_voter={a_path}", f"beta_voter={b_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(summary.returncode, 1)
+            self.assertEqual(
+                summary.stdout.splitlines(),
+                [
+                    "cases=2 agreed_output=1 agreed_reject=0 divergent=1",
+                    "divergent_ids=11",
+                ],
+            )
+            self.assertNotIn("alpha_voter", summary.stdout)
+            self.assertNotIn("beta_voter", summary.stdout)
+            self.assertNotIn(self.HEX_A, summary.stdout)
+            self.assertNotIn(self.HEX_B, summary.stdout)
+            detail = subprocess.run(
+                [sys.executable, "-I", "-B", script, "--cases", cases_path, "--detail", f"alpha_voter={a_path}", f"beta_voter={b_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(detail.returncode, 1)
+            self.assertIn("alpha_voter", detail.stdout)
+            self.assertIn(self.HEX_B, detail.stdout)
 
     def test_reject_versus_output_is_a_divergence(self):
         """One voter rejecting where another outputs yields a divergence."""
-        self.fail("not implemented")
+        divs = compare.compare(
+            [0],
+            {
+                "a": [{"id": 0, "reject": "key-too-short"}],
+                "b": [{"id": 0, "output": self.HEX_A}],
+            },
+        )
+        self.assertEqual(len(divs), 1)
+        self.assertEqual(divs[0].case_id, 0)
 
     def test_misaligned_results_are_an_error(self):
         """A missing, extra, duplicated or reordered result line raises ProtocolError."""
-        self.fail("not implemented")
+        base = [{"id": 0, "output": self.HEX_A}, {"id": 1, "output": self.HEX_A}]
+        bad_sets = [
+            [{"id": 0, "output": self.HEX_A}],  # missing
+            base + [{"id": 2, "output": self.HEX_A}],  # extra
+            [{"id": 0, "output": self.HEX_A}, {"id": 0, "output": self.HEX_A}],  # duplicated id
+            [{"id": 1, "output": self.HEX_A}, {"id": 0, "output": self.HEX_A}],  # reordered
+        ]
+        for bad in bad_sets:
+            with self.subTest(bad=bad):
+                with self.assertRaises(compare.ProtocolError):
+                    compare.compare([0, 1], {"a": base, "b": bad})
+        with tempfile.TemporaryDirectory() as tmp:
+            cases_path = os.path.join(tmp, "cases.jsonl")
+            a_path = os.path.join(tmp, "a.jsonl")
+            b_path = os.path.join(tmp, "b.jsonl")
+            with open(cases_path, "w", encoding="utf-8") as fh:
+                fh.write('{"id":0}\n{"id":1}\n')
+            with open(a_path, "w", encoding="utf-8") as fh:
+                for rec in base:
+                    fh.write(json.dumps(rec) + "\n")
+            with open(b_path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(base[0]) + "\n")
+            script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "compare.py")
+            proc = subprocess.run(
+                [sys.executable, "-I", "-B", script, "--cases", cases_path, f"alpha_voter={a_path}", f"beta_voter={b_path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertNotIn("alpha_voter", proc.stdout + proc.stderr)
+            self.assertNotIn("beta_voter", proc.stdout + proc.stderr)
 
     def test_malformed_records_are_an_error(self):
         """A record that isn't exactly {id, output: 64 lowercase hex} or {id, reject: "key-too-short"} raises ProtocolError."""
-        self.fail("not implemented")
+        good = [{"id": 0, "output": self.HEX_A}]
+        with self.assertRaises(compare.ProtocolError):
+            compare.compare([1], {"a": [{"id": 1, "output": self.HEX_A}], "b": [{"id": True, "output": self.HEX_A}]})
+        bad_records = [
+            {"output": self.HEX_A},
+            {"id": "0", "output": self.HEX_A},
+            {"id": 0},
+            {"id": 0, "output": self.HEX_A, "extra": 1},
+            {"id": 0, "output": self.HEX_A, "reject": "key-too-short"},
+            {"id": 0, "output": "A" * 64},
+            {"id": 0, "output": "a" * 63},
+            {"id": 0, "output": "a" * 65},
+            {"id": 0, "output": "g" * 64},
+            {"id": 0, "output": 123},
+            {"id": 0, "reject": "other-reason"},
+            {"id": 0, "reject": "key-too-short", "extra": 1},
+            "not-a-dict",
+        ]
+        for bad in bad_records:
+            with self.subTest(bad=bad):
+                with self.assertRaises(compare.ProtocolError):
+                    compare.compare([0], {"a": good, "b": [bad]})
 
     def test_vacuous_runs_are_an_error(self):
         """Zero cases, or fewer than two voters, raises ProtocolError."""
-        self.fail("not implemented")
+        with self.assertRaises(compare.ProtocolError):
+            compare.compare([], {"a": [], "b": []})
+        with self.assertRaises(compare.ProtocolError):
+            compare.compare([0], {"a": [{"id": 0, "output": self.HEX_A}]})
+        with self.assertRaises(compare.ProtocolError):
+            compare.compare([0], {})
 
 
 class SelftestTests(unittest.TestCase):
