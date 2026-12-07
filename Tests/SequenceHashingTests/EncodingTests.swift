@@ -105,37 +105,28 @@ struct EncodingTests {
   /// one block.
   @Test
   func deriveMatchesSpecExamples() {
-    func derive(_ input: [UInt8], tweak: UInt8) -> [UInt8] {
-      var hasher = RecordingHash()
-      input.withUnsafeBytes {
-        SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: tweak, into: &hasher)
-      }
-      #expect(hasher.absorbed.count == SHA256.blockByteCount)
-      return hasher.absorbed
-    }
-
     #expect(
-      derive([], tweak: 0x00)
+      deriveBlock([], tweak: 0x00)
         == TestHex.bytes(
           "0000000000000000000000000000000000000000000000000000000000000000"
             + "0000000000000000000000000000000000000000000000000000000000000000"))
     #expect(
-      derive([UInt8](repeating: 0x57, count: 64), tweak: 0xff)
+      deriveBlock([UInt8](repeating: 0x57, count: 64), tweak: 0xff)
         == TestHex.bytes(
           "a857575757575757575757575757575757575757575757575757575757575757"
             + "5757575757575757575757575757575757575757575757575757575757575757"))
     #expect(
-      derive([UInt8](repeating: 0x57, count: 65), tweak: 0x5a)
+      deriveBlock([UInt8](repeating: 0x57, count: 65), tweak: 0x5a)
         == TestHex.bytes(
           "f26baffba4cd6018bebed0b8ed10bbe3ea892a8dfb03b992d2e270b3eb9faa8a"
             + "0000000000000000000000000000000000000000000000000000000000000000"))
     #expect(
-      derive([], tweak: 0x55)
+      deriveBlock([], tweak: 0x55)
         == TestHex.bytes(
           "5500000000000000000000000000000000000000000000000000000000000000"
             + "0000000000000000000000000000000000000000000000000000000000000000"))
     #expect(
-      derive([], tweak: 0xaa)
+      deriveBlock([], tweak: 0xaa)
         == TestHex.bytes(
           "aa00000000000000000000000000000000000000000000000000000000000000"
             + "0000000000000000000000000000000000000000000000000000000000000000"))
