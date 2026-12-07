@@ -6,13 +6,17 @@ Run: python3 -I -B Scripts/differential/test_harness.py [-v]
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -412,37 +416,307 @@ class SelftestTests(unittest.TestCase):
 class BoundaryKATTests(unittest.TestCase):
     """The boundary fixture's matrix, byte derivation, provenance and check."""
 
-    @unittest.skip("not implemented")
+    HERE = os.path.dirname(os.path.abspath(__file__))
+    PINNED = os.path.join(os.path.dirname(HERE), "fetch-pinned.sh")
+    MODEL = os.path.join(os.path.dirname(HERE), "reference-model", "sequencehash_model.py")
+    REAL_RUN = staticmethod(subprocess.run)
+
+    def _pin(self, kind: str) -> str:
+        return self.REAL_RUN(
+            [self.PINNED, "--sha", kind], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    def _fake_run_sh(self, returncodes=(0,)):
+        """Patch subprocess.run for the run.sh call only; record its argv and the case file's
+        content at call time. Other subprocess calls run for real."""
+        calls: list[dict] = []
+        codes = list(returncodes)
+
+        def fake(argv, *args, **kwargs):
+            if os.path.basename(argv[0]) != "run.sh":
+                return self.REAL_RUN(argv, *args, **kwargs)
+            path = argv[argv.index("--cases") + 1]
+            with open(path, "rb") as f:
+                content = f.read()
+            calls.append({"argv": list(argv), "path": path, "content": content})
+            code = codes.pop(0) if len(codes) > 1 else codes[0]
+            return subprocess.CompletedProcess(argv, code)
+
+        patcher = mock.patch.object(boundary_kats.subprocess, "run", side_effect=fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return calls
+
+    def _main(self, *argv: str) -> tuple[int, str]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = boundary_kats.main(list(argv))
+        return code, out.getvalue()
+
+    def _fixture_path(self) -> str:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return os.path.join(tmp.name, "boundary-kats.json")
+
+    def _load(self, path: str) -> dict:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
     def test_matrix_covers_every_boundary_value(self):
         """Every item length, item count, customizer length and key length from the boundary table has a row in its group: hash and MAC for items and customizers, MAC for keys (0, 1 and 31 must fail), plus the named cross products."""
+        rows = boundary_kats.matrix()
+        self.assertEqual(len(rows), 47)
+        expected: list[tuple] = []
+        for n in (0, 255, 256, 257, 65535, 65536):
+            expected += [("item-length", "hash", 0, 16, (n,)), ("item-length", "mac", 32, 16, (n,))]
+        for n in (0, 255, 256, 257):
+            expected += [("item-count", "hash", 0, 16, (1,) * n), ("item-count", "mac", 32, 16, (1,) * n)]
+        for n in (0, 63, 64, 65, 129, 300):
+            expected += [("customizer-length", "hash", 0, n, (3,)), ("customizer-length", "mac", 32, n, (3,))]
+        expected += [("key-length", "mac", n, 16, (3,)) for n in (0, 1, 31, 32, 63, 64, 65, 129, 300)]
+        expected += [
+            ("cross-product", "mac", 300, 0, (3,)),
+            ("cross-product", "hash", 0, 16, (0,) * 256),
+            ("cross-product", "mac", 32, 16, (0,) * 256),
+            ("cross-product", "mac", 300, 300, (3,)),
+            ("cross-product", "hash", 0, 0, ()),
+            ("cross-product", "mac", 32, 0, ()),
+        ]
+        self.assertEqual(
+            [(r.group, r.function, r.key_length, r.customizer_length, r.item_lengths) for r in rows],
+            expected,
+        )
 
-    @unittest.skip("not implemented")
+        def group(name: str) -> list:
+            return [r for r in rows if r.group == name]
+
+        self.assertEqual(
+            {r.group for r in rows},
+            {"item-length", "item-count", "customizer-length", "key-length", "cross-product"},
+        )
+        for fn, key_len in (("hash", 0), ("mac", 32)):
+
+            def of_fn(name: str, fn: str = fn) -> list:
+                return [r for r in group(name) if r.function == fn]
+
+            self.assertEqual(
+                sorted(r.item_lengths for r in of_fn("item-length")),
+                sorted((n,) for n in (0, 255, 256, 257, 65535, 65536)),
+            )
+            self.assertEqual(
+                sorted(len(r.item_lengths) for r in of_fn("item-count")), [0, 255, 256, 257]
+            )
+            self.assertTrue(all(set(r.item_lengths) <= {1} for r in of_fn("item-count")))
+            self.assertEqual(
+                sorted(r.customizer_length for r in of_fn("customizer-length")),
+                [0, 63, 64, 65, 129, 300],
+            )
+            for name in ("item-length", "item-count", "customizer-length"):
+                for r in of_fn(name):
+                    self.assertEqual(r.key_length, key_len, r)
+        for r in group("item-length") + group("item-count"):
+            self.assertEqual(r.customizer_length, 16, r)
+        for r in group("customizer-length"):
+            self.assertEqual(r.item_lengths, (3,), r)
+        keys = group("key-length")
+        self.assertEqual({r.function for r in keys}, {"mac"})
+        self.assertEqual(
+            [r.key_length for r in keys], [0, 1, 31, 32, 63, 64, 65, 129, 300]
+        )
+        for r in keys:
+            self.assertEqual((r.customizer_length, r.item_lengths), (16, (3,)), r)
+        cross = {
+            (r.function, r.key_length, r.customizer_length, r.item_lengths)
+            for r in group("cross-product")
+        }
+        self.assertEqual(
+            cross,
+            {
+                ("mac", 300, 0, (3,)),
+                ("hash", 0, 16, (0,) * 256),
+                ("mac", 32, 16, (0,) * 256),
+                ("mac", 300, 300, (3,)),
+                ("hash", 0, 0, ()),
+                ("mac", 32, 0, ()),
+            },
+        )
+        self.assertEqual(len(group("cross-product")), 6)
+
     def test_case_bytes_come_from_one_seeded_stream(self):
         """Case bytes are read from one ByteStream(seed) in case order, key then customizer then items, across reads of mixed sizes, so the same seed always yields the same cases."""
+        rows = boundary_kats.matrix()
+        got = list(boundary_kats.cases(boundary_kats.SEED, rows))
+        self.assertEqual([c["id"] for c in got], list(range(len(rows))))
+        self.assertEqual(got, list(boundary_kats.cases(boundary_kats.SEED, rows)))
+        self.assertNotEqual(got, list(boundary_kats.cases(boundary_kats.SEED + 1, rows)))
 
-    @unittest.skip("not implemented")
+        total = sum(r.key_length + r.customizer_length + sum(r.item_lengths) for r in rows)
+        seed = boundary_kats.SEED.to_bytes(16, "big")
+        stream = b"".join(
+            hashlib.sha256(seed + ctr.to_bytes(8, "big")).digest()
+            for ctr in range(total // 32 + 1)
+        )
+        pos = 0
+
+        def take(n: int) -> str:
+            nonlocal pos
+            chunk = stream[pos : pos + n]
+            pos += n
+            return chunk.hex()
+
+        for row, case in zip(rows, got):
+            self.assertEqual(case["function"], row.function)
+            self.assertEqual(case["key"], take(row.key_length), case["id"])
+            self.assertEqual(case["customizer"], take(row.customizer_length), case["id"])
+            self.assertEqual(case["items"], [take(n) for n in row.item_lengths], case["id"])
+        self.assertEqual(pos, total)
+
     def test_fixture_records_provenance(self):
         """The fixture records the generator, the seed, the byte-stream rule, the spec and peer SHAs that fetch-pinned.sh pins, and the date."""
+        self._fake_run_sh()
+        path = self._fixture_path()
+        code, _ = self._main("write", path)
+        self.assertEqual(code, 0)
+        doc = self._load(path)
+        self.assertEqual(list(doc), ["provenance", "cases"])
+        prov = doc["provenance"]
+        self.assertEqual(
+            list(prov), ["generator", "seed", "byte_stream", "spec", "peers", "generated"]
+        )
+        self.assertEqual(prov["generator"], "Scripts/differential/boundary_kats.py")
+        self.assertEqual(prov["seed"], 20261207)
+        self.assertEqual(
+            prov["byte_stream"],
+            "SHA-256(seed as 16 bytes big-endian || counter as 8 bytes big-endian), "
+            "counter from 0; read in case order: key, customizer, items",
+        )
+        self.assertEqual(prov["spec"], f"C2SP/C2SP@{self._pin('spec')}")
+        self.assertEqual(
+            prov["peers"],
+            {"sequencehash-py": self._pin("py"), "sequencehash-go": self._pin("go")},
+        )
+        self.assertRegex(prov["generated"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(len(doc["cases"]), 47)
 
-    @unittest.skip("not implemented")
     def test_differences_report_provenance_and_ignore_the_date(self):
         """A changed seed, pin or case count is reported as provenance; a changed date alone is no difference."""
+        pins = {"spec": "a" * 40, "py": "b" * 40, "go": "c" * 40}
+        rows = boundary_kats.matrix()
+        results = [{"id": i, "output": "0" * 64} for i in range(len(rows))]
+        base = boundary_kats.fixture(boundary_kats.SEED, rows, results, pins, "2026-12-07")
+        with self.assertRaises(ValueError):
+            boundary_kats.fixture(boundary_kats.SEED, rows, results[:-1], pins, "2026-12-07")
 
-    @unittest.skip("not implemented")
+        def changed(**kwargs) -> dict:
+            doc = json.loads(json.dumps(base))
+            for key, value in kwargs.items():
+                doc["provenance"][key] = value
+            return doc
+
+        self.assertEqual(boundary_kats.differences(base, changed(generated="2030-01-01")), [])
+        self.assertEqual(boundary_kats.differences(base, changed(seed=1)), ["provenance"])
+        self.assertEqual(
+            boundary_kats.differences(base, changed(spec="C2SP/C2SP@" + "d" * 40)),
+            ["provenance"],
+        )
+        peers = dict(base["provenance"]["peers"], **{"sequencehash-go": "e" * 40})
+        self.assertEqual(boundary_kats.differences(base, changed(peers=peers)), ["provenance"])
+        shorter = json.loads(json.dumps(base))
+        shorter["cases"].pop()
+        self.assertEqual(boundary_kats.differences(base, shorter), ["provenance"])
+        tampered = json.loads(json.dumps(base))
+        tampered["cases"][5]["output"] = "1" * 64
+        tampered["cases"][9]["output"] = "1" * 64
+        self.assertEqual(boundary_kats.differences(base, tampered), ["case 5", "case 9"])
+
     def test_voters_are_model_py_and_go_on_the_recorded_cases(self):
         """main write, with subprocess.run patched to intercept only the run.sh call: that argv is run.sh --cases <path> --voters model,py,go without --detail, and the file at <path> holds exactly the fixture's cases at call time."""
+        calls = self._fake_run_sh()
+        code, _ = self._main("write", self._fixture_path())
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+        argv = calls[0]["argv"]
+        self.assertEqual(os.path.dirname(argv[0]), self.HERE)
+        self.assertEqual(
+            argv[1:], ["--cases", calls[0]["path"], "--voters", "model,py,go"]
+        )
+        voted = [json.loads(line) for line in calls[0]["content"].decode().splitlines()]
+        self.assertEqual(
+            voted, list(boundary_kats.cases(boundary_kats.SEED, boundary_kats.matrix()))
+        )
 
-    @unittest.skip("not implemented")
     def test_recorded_outcomes_are_the_model_voters_results(self):
         """Fixture outcomes equal the model voter's results over the voted case file as captured at call time, for the full matrix."""
+        calls = self._fake_run_sh()
+        path = self._fixture_path()
+        self.assertEqual(self._main("write", path)[0], 0)
+        voter = self.REAL_RUN(
+            [sys.executable, "-I", "-B", os.path.join(self.HERE, "py_voter.py"), "model", self.MODEL],
+            input=calls[0]["content"],
+            capture_output=True,
+            check=True,
+        )
+        expected = [json.loads(line) for line in voter.stdout.decode().splitlines()]
+        doc = self._load(path)
+        self.assertEqual(len(expected), 47)
+        recorded = [
+            {"id": c["id"], **{k: c[k] for k in ("output", "reject") if k in c}}
+            for c in doc["cases"]
+        ]
+        self.assertEqual(recorded, expected)
+        rejected = [c for c in doc["cases"] if "reject" in c]
+        self.assertEqual([c["key_length"] for c in rejected], [0, 1, 31])
+        self.assertEqual({c["reject"] for c in rejected}, {"key-too-short"})
+        self.assertEqual(sum("output" in c for c in doc["cases"]), 44)
+        self.assertTrue(all(c["function"] == "mac" for c in rejected))
 
-    @unittest.skip("not implemented")
     def test_disagreement_writes_and_passes_nothing(self):
         """With the run.sh call failing, write leaves no fixture and prints the --detail rerun command with a case file that still exists; check on a fixture just written with an agreeing run.sh fails once run.sh fails, having voted on that fixture's cases."""
+        calls = self._fake_run_sh(returncodes=(1,))
+        path = self._fixture_path()
+        code, output = self._main("write", path)
+        self.assertNotEqual(code, 0)
+        self.assertFalse(os.path.exists(path))
+        kept = calls[0]["path"]
+        self.addCleanup(shutil.rmtree, os.path.dirname(kept), True)
+        self.assertTrue(os.path.exists(kept))
+        self.assertIn(f"--cases {kept} --voters model,py,go --detail", output)
 
-    @unittest.skip("not implemented")
+        self._fake_run_sh()
+        self.assertEqual(self._main("write", path)[0], 0)
+        written = self._load(path)
+        failing = self._fake_run_sh(returncodes=(1,))
+        code, _ = self._main("check", path)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(failing), 1)
+        self.addCleanup(shutil.rmtree, os.path.dirname(failing[0]["path"]), True)
+        voted = [json.loads(line) for line in failing[0]["content"].decode().splitlines()]
+        self.assertEqual(
+            [(c["id"], c["function"], len(c["key"]) // 2, len(c["customizer"]) // 2,
+              [len(i) // 2 for i in c["items"]]) for c in voted],
+            [(c["id"], c["function"], c["key_length"], c["customizer_length"], c["item_lengths"])
+             for c in written["cases"]],
+        )
+
     def test_check_passes_unchanged_and_fails_tampered(self):
         """With agreeing voters, check passes on a freshly written fixture and fails on a tampered output, printing case ids and never an output."""
+        self._fake_run_sh()
+        path = self._fixture_path()
+        self.assertEqual(self._main("write", path)[0], 0)
+        code, _ = self._main("check", path)
+        self.assertEqual(code, 0)
+
+        doc = self._load(path)
+        original = doc["cases"][5]["output"]
+        tampered = ("1" if original[0] != "1" else "2") + original[1:]
+        doc["cases"][5]["output"] = tampered
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(doc, f)
+        code, output = self._main("check", path)
+        self.assertNotEqual(code, 0)
+        self.assertIn("case 5", output)
+        self.assertNotIn(original, output)
+        self.assertNotIn(tampered, output)
 
 
 class RunScriptTests(unittest.TestCase):
