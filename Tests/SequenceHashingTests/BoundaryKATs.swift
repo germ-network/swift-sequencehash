@@ -12,7 +12,70 @@ enum BoundaryKATs {
   ///
   /// - Throws: if the file is absent or malformed.
   static func load() throws -> [BoundaryKAT] {
-    fatalError("not implemented")
+    let file = try JSONDecoder().decode(
+      FixtureFile.self, from: Data(contentsOf: fixtureURL))
+    var stream = BoundaryKATByteStream(seed: file.provenance.seed)
+    return try file.cases.enumerated().map { index, row in
+      guard row.id == index else { throw FixtureError.malformed("case \(row.id) at \(index)") }
+      guard let group = BoundaryKAT.Group(rawValue: row.group) else {
+        throw FixtureError.malformed("case \(row.id) group \(row.group)")
+      }
+      let key = stream.read(row.keyLength)
+      let customization = stream.read(row.customizerLength)
+      let items = row.itemLengths.map { stream.read($0) }
+      let expectation: BoundaryKAT.Expectation
+      switch (row.function, row.output, row.reject) {
+      case ("hash", let output?, nil):
+        expectation = .hash(output: output)
+      case ("mac", let output?, nil):
+        expectation = .mac(key: key, output: output)
+      case ("mac", nil, "key-too-short"):
+        expectation = .macRejects(key: key)
+      default:
+        throw FixtureError.malformed("case \(row.id) outcome")
+      }
+      return BoundaryKAT(
+        id: row.id, group: group, customization: customization, items: items,
+        expectation: expectation)
+    }
+  }
+
+  private static var fixtureURL: URL {
+    URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .appendingPathComponent("Fixtures")
+      .appendingPathComponent("boundary-kats.json")
+  }
+
+  private enum FixtureError: Error {
+    case malformed(String)
+  }
+
+  private struct FixtureFile: Decodable {
+    struct Provenance: Decodable {
+      let seed: UInt64
+    }
+
+    struct Row: Decodable {
+      let id: Int
+      let group: String
+      let function: String
+      let keyLength: Int
+      let customizerLength: Int
+      let itemLengths: [Int]
+      let output: String?
+      let reject: String?
+
+      enum CodingKeys: String, CodingKey {
+        case id, group, function, output, reject
+        case keyLength = "key_length"
+        case customizerLength = "customizer_length"
+        case itemLengths = "item_lengths"
+      }
+    }
+
+    let provenance: Provenance
+    let cases: [Row]
   }
 }
 
@@ -46,12 +109,27 @@ struct BoundaryKAT {
 /// Bytes not consumed by one read are returned by the next. Seeds are limited to `UInt64`;
 /// the harness accepts seeds up to 2^128.
 struct BoundaryKATByteStream {
+  private let seedBytes: [UInt8]
+  private var counter: UInt64 = 0
+  private var buffer: [UInt8] = []
+  private var consumed = 0
+
   init(seed: UInt64) {
-    fatalError("not implemented")
+    seedBytes = [UInt8](repeating: 0, count: 8) + bigEndianBytes(seed)
   }
 
   /// The next `count` bytes of the stream.
   mutating func read(_ count: Int) -> [UInt8] {
-    fatalError("not implemented")
+    while buffer.count - consumed < count {
+      buffer.append(contentsOf: SHA256.hash(data: seedBytes + bigEndianBytes(counter)))
+      counter += 1
+    }
+    let bytes = Array(buffer[consumed..<consumed + count])
+    consumed += count
+    return bytes
   }
+}
+
+private func bigEndianBytes(_ value: UInt64) -> [UInt8] {
+  (0..<8).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
 }
