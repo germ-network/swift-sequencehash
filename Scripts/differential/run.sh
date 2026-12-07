@@ -18,6 +18,7 @@ count=""
 cases_file=""
 voters_csv="model,py,go,swift"
 detail=0
+usage_error=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -47,7 +48,7 @@ if [[ -n "$cases_file" ]]; then
 elif [[ -z "$seed" || -z "$count" ]]; then
     usage_error=1
 fi
-if [[ -n "${usage_error:-}" ]]; then
+if [[ -n "$usage_error" ]]; then
     echo "usage: $0 --cases FILE | --seed N --count M [--voters model,py,go,swift] [--detail]" >&2
     exit 2
 fi
