@@ -448,13 +448,68 @@ class BoundaryKATTests(unittest.TestCase):
 class RunScriptTests(unittest.TestCase):
     """run.sh and fetch-pinned.sh options the boundary fixture relies on."""
 
-    @unittest.skip("not implemented")
+    SCRIPTS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    ROOT = os.path.dirname(SCRIPTS)
+
+    def _run(self, *argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            list(argv), capture_output=True, text=True, check=False, cwd=self.ROOT
+        )
+
     def test_fetch_pinned_prints_pinned_sha(self):
         """fetch-pinned.sh --sha <spec|py|go> prints that target's 40-hex pinned commit (spec equal to the README's pin) and fetches nothing."""
+        script = os.path.join(self.SCRIPTS, "fetch-pinned.sh")
+        shas = {}
+        for kind in ("spec", "py", "go"):
+            result = self._run(script, "--sha", kind)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertRegex(result.stdout, r"^[0-9a-f]{40}\n\Z")
+            shas[kind] = result.stdout.strip()
+        self.assertEqual(len(set(shas.values())), 3)
+        with open(os.path.join(self.ROOT, "README.md"), encoding="utf-8") as readme:
+            self.assertIn(f"@ `{shas['spec']}`", readme.read())
+        self.assertNotEqual(self._run(script, "--sha", "cctv").returncode, 0)
+        for dirpath, _, names in os.walk(self.SCRIPTS):
+            for name in names:
+                path = os.path.join(dirpath, name)
+                if name == "fetch-pinned.sh" or not name.endswith((".py", ".sh", ".go")):
+                    continue
+                with open(path, encoding="utf-8") as src:
+                    text = src.read()
+                for kind in ("py", "go"):
+                    self.assertNotIn(shas[kind], text, path)
 
-    @unittest.skip("not implemented")
     def test_run_sh_takes_a_case_file_or_a_seed(self):
         """run.sh requires exactly one of --cases or --seed with --count, and runs the voters over the whole case file: valid cases complete; a multi-case file whose last case is malformed fails the voter."""
+        run_sh = os.path.join(self.SCRIPTS, "differential", "run.sh")
+        existing = os.path.join(self.ROOT, "README.md")
+        for argv in (
+            (),
+            ("--voters", "model"),
+            ("--seed", "1", "--voters", "model"),
+            ("--count", "1", "--voters", "model"),
+            ("--cases", existing, "--seed", "1", "--count", "1"),
+            ("--cases", existing, "--seed", "1"),
+            ("--cases", existing, "--count", "1"),
+            ("--cases", os.path.join(self.ROOT, "no-such-file.jsonl")),
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(self._run(run_sh, *argv).returncode, 2)
+
+        valid = {"id": 0, "function": "hash", "key": "", "customizer": "00", "items": ["01"]}
+        broken = {"id": 1, "function": "nope", "key": "", "customizer": "", "items": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            good_path = os.path.join(tmp, "good.jsonl")
+            bad_path = os.path.join(tmp, "bad.jsonl")
+            with open(good_path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(valid) + "\n")
+            with open(bad_path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(valid) + "\n" + json.dumps(broken) + "\n")
+            good = self._run(run_sh, "--cases", good_path, "--voters", "model")
+            self.assertIn("case_file=good.jsonl completed=1 failed=0", good.stdout)
+            bad = self._run(run_sh, "--cases", bad_path, "--voters", "model")
+            self.assertIn("case_file=bad.jsonl completed=0 failed=1", bad.stdout)
+            self.assertNotEqual(bad.returncode, 0)
 
 
 if __name__ == "__main__":

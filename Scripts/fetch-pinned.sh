@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fetches one pinned upstream source at its full commit SHA. Never vendored.
 # Usage: fetch-pinned.sh <spec|py|go> <dest-dir>
+#        fetch-pinned.sh --sha <spec|py|go>    print the pinned commit SHA; fetch nothing
 #   spec  C2SP/C2SP (sequencehash.md)
 #   py    trailofbits/sequencehash-py (Apache-2.0)
 #   go    trailofbits/sequencehash-go (Apache-2.0)
@@ -8,13 +9,19 @@ set -euo pipefail
 # Git must act only on the destination repository, never one named by the caller's environment.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 
-if [[ $# -ne 2 ]]; then
-    echo "usage: $0 <spec|py|go> <dest-dir>" >&2
+print_sha=0
+if [[ "${1:-}" == "--sha" ]]; then
+    print_sha=1
+    shift
+fi
+
+if [[ $# -ne $((2 - print_sha)) ]]; then
+    echo "usage: $0 <spec|py|go> <dest-dir> | $0 --sha <spec|py|go>" >&2
     exit 2
 fi
 
 kind="$1"
-dest="$2"
+dest="${2:-}"
 
 case "$kind" in
     spec)
@@ -34,6 +41,11 @@ case "$kind" in
         exit 2
         ;;
 esac
+
+if [[ $print_sha -eq 1 ]]; then
+    echo "$sha"
+    exit 0
+fi
 
 if [[ -e "$dest" ]]; then
     if [[ ! -d "$dest" ]] || (shopt -s nullglob dotglob; files=("$dest"/*); [[ ${#files[@]} -ne 0 ]]); then
