@@ -26,10 +26,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: differential-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   differential:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 15
     env:
       SEED: ${{ inputs.seed || github.run_id }}
       COUNT: ${{ inputs.count || '100000' }}
@@ -47,6 +51,9 @@ jobs:
           echo "seed=$SEED count=$COUNT"
       - name: Lint the harness
         run: |
+          swift --version
+          python3 --version
+          go version
           swift format lint --strict -r Scripts/differential/swift-voter/Package.swift Scripts/differential/swift-voter/Sources
           shellcheck Scripts/*.sh Scripts/differential/*.sh
           test -z "$(gofmt -l Scripts/differential/go-voter)"
