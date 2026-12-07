@@ -1,0 +1,69 @@
+# Cross-checks this package against an independent from-spec model and two
+# pinned peer implementations. Separate from ci.yml so ordinary CI never
+# depends on a peer. Logs show only counts and case ids; reproduce locally
+# with run.sh --seed <seed> --detail.
+name: differential
+
+on:
+  pull_request:
+    paths: &paths
+      - "Sources/**"
+      - "Package.swift"
+      - "Scripts/**"
+      - ".github/workflows/differential.yml"
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Case seed (digits); empty uses the run id"
+        required: false
+      count:
+        description: "Number of cases (digits); empty uses 100000"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: differential-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SEED: ${{ inputs.seed || github.run_id }}
+      COUNT: ${{ inputs.count || '100000' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          cache: false
+      - name: Validate inputs
+        run: |
+          [[ "$SEED" =~ ^[0-9]+$ && "$COUNT" =~ ^[0-9]+$ ]] || { echo "seed and count must be digits" >&2; exit 1; }
+          echo "seed=$SEED count=$COUNT"
+      - name: Lint the harness
+        run: |
+          swift --version
+          python3 --version
+          go version
+          swift format lint --strict -r Scripts/differential/swift-voter/Package.swift Scripts/differential/swift-voter/Sources
+          shellcheck Scripts/*.sh Scripts/differential/*.sh
+          test -z "$(gofmt -l Scripts/differential/go-voter)"
+      - name: Fetch CCTV and the spec
+        run: |
+          Scripts/fetch-cctv.sh .build/cctv
+          Scripts/fetch-pinned.sh spec "$RUNNER_TEMP/spec"
+      - name: Reference model
+        run: python3 -I -B Scripts/reference-model/test_model.py --spec "$RUNNER_TEMP/spec/sequencehash.md" --cctv .build/cctv -v
+      - name: Harness self-checks
+        run: python3 -I -B Scripts/differential/test_harness.py -v
+      - name: Differential run
+        run: Scripts/differential/run.sh --seed "$SEED" --count "$COUNT" --voters model,py,go,swift
