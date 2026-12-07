@@ -14,20 +14,22 @@ import Crypto
 /// comparing bytes yourself; it requires exactly the hash's output length and compares in
 /// constant time.
 ///
-/// Lengths and the item count are limited to 64 bits, which the spec permits ("EncodeMSBF":
-/// "Implementations MAY impose upper bounds smaller than (2^128) - 1"). Within those limits
-/// the output equals that of an implementation using the full 128-bit range; see
-/// ``appendItem(_:)`` for the limits.
+/// Lengths and the item count are limited to 64 bits, which the spec permits ("EncodeMSBF"
+/// and "EncodeLSBF": "Implementations MAY impose upper bounds smaller than (2^128) - 1").
+/// Within those limits the output equals that of an implementation using the full 128-bit
+/// range; see ``appendItem(_:)`` for the limits.
 ///
 /// The value stores no key bytes, only hasher states derived from the key. Those states,
 /// and copies of this value, are key-equivalent and are not zeroized.
 ///
 /// The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O`
 /// when no longer needed for computations." `K` stays in the caller's `SymmetricKey`, and
-/// `K_I` and `K_O` are fed to the hasher without being copied into a block. Deviation: for
-/// a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive")
-/// states "Inputs that are longer than the block size of the underlying hash are hashed",
-/// and that digest, and the hasher that computes it, are held briefly and not zeroized.
+/// `K_I` and `K_O` are fed to the hasher without being copied into a block. Deviations: the
+/// first byte of `K_I` and of `K_O` passes through a local variable, which is not zeroized.
+/// And for a key longer than the hash's block size (64 bytes for SHA-256), the spec
+/// ("Derive") states "Inputs that are longer than the block size of the underlying hash are
+/// hashed", and that digest, and the hasher that computes it, are held briefly and not
+/// zeroized.
 ///
 /// ```swift
 /// import Crypto  // SHA256 and SymmetricKey come from swift-crypto (CryptoKit on Apple platforms)
