@@ -100,3 +100,4 @@ The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple pla
 ## License
 
 MIT. See [LICENSE](LICENSE).
+proof
