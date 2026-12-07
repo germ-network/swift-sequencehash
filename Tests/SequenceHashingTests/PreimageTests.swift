@@ -44,13 +44,12 @@ struct PreimageTests {
       function.append(item)
     }
 
-    let expected =
-      deriveBlock([], tweak: 0x55)
-      + SequenceHashSpec.innerHeader(
-        blockSize: SHA256.blockByteCount, function: .sequenceHash, keyLength: 0)
-      + [] + SequenceHashSpec.encodeLSBF(0)
-      + [0x01] + SequenceHashSpec.encodeLSBF(1)
-      + [0x02, 0x03] + SequenceHashSpec.encodeLSBF(2)
+    var expected = deriveBlock([], tweak: 0x55)
+    expected += SequenceHashSpec.innerHeader(
+      blockSize: SHA256.blockByteCount, function: .sequenceHash, keyLength: 0)
+    for item in items {
+      expected += item + SequenceHashSpec.encodeLSBF(UInt64(item.count))
+    }
     #expect(function.inner.absorbed == expected)
   }
 
