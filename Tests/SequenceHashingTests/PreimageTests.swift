@@ -22,7 +22,9 @@ struct PreimageTests {
     var function = SequenceFunction<RecordingHash>(hashCustomization: [0x00])
     function.append([0x01])
     let prefix = function.outer.absorbed
-    let tail = encodeMSBF(function.count) + encodeMSBF(32) + Array(function.innerDigest())
+    let tail =
+      SequenceHashSpec.encodeMSBF(function.count) + SequenceHashSpec.encodeMSBF(32)
+      + Array(function.innerDigest())
     _ = (function.finalize(), SHA256.hash(data: prefix + tail))
     Issue.record("not implemented")
   }

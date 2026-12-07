@@ -7,21 +7,21 @@ struct EncodingTests {
   /// EncodeMSBF(0) and EncodeMSBF(1) equal the spec's examples.
   @Test(.disabled("not implemented"))
   func encodeMSBFMatchesSpecExamples() {
-    _ = (encodeMSBF(0), encodeMSBF(1))
+    _ = (SequenceHashSpec.encodeMSBF(0), SequenceHashSpec.encodeMSBF(1))
     Issue.record("not implemented")
   }
 
   /// EncodeLSBF(0) and EncodeLSBF(1) equal the spec's examples.
   @Test(.disabled("not implemented"))
   func encodeLSBFMatchesSpecExamples() {
-    _ = (encodeLSBF(0), encodeLSBF(1))
+    _ = (SequenceHashSpec.encodeLSBF(0), SequenceHashSpec.encodeLSBF(1))
     Issue.record("not implemented")
   }
 
   /// Both encoders match independently computed values at 255, 256, 2^32 and UInt64.max.
   @Test(.disabled("not implemented"))
   func encodersMatchReferenceAtWidthBoundaries() {
-    _ = (encodeMSBF(.max), encodeLSBF(.max))
+    _ = (SequenceHashSpec.encodeMSBF(.max), SequenceHashSpec.encodeLSBF(.max))
     Issue.record("not implemented")
   }
 
@@ -36,7 +36,7 @@ struct EncodingTests {
   /// pads to one full zero block.
   @Test(.disabled("not implemented"))
   func padMatchesSpecExamples() {
-    _ = pad([], toMultipleOf: SHA256.blockByteCount)
+    _ = SequenceHashSpec.pad([], toMultipleOf: SHA256.blockByteCount)
     Issue.record("not implemented")
   }
 
@@ -58,7 +58,7 @@ struct EncodingTests {
     var block = [UInt8](repeating: 0, count: SHA256.blockByteCount)
     input.withUnsafeBytes { input in
       block.withUnsafeMutableBytes { block in
-        derive(input, tweak: 0x5a, using: SHA256.self, into: block)
+        SequenceHashSpec.derive(input, tweak: 0x5a, using: SHA256.self, into: block)
       }
     }
     Issue.record("not implemented")
@@ -68,8 +68,9 @@ struct EncodingTests {
   /// function indicator, len(S) and len(K) to distinct values.
   @Test(.disabled("not implemented"))
   func headersMatchSpecExamples() {
-    _ = innerHeader(blockSize: SHA256.blockByteCount, function: .sequenceMAC, keyLength: 32)
-    _ = outerHeader(
+    _ = SequenceHashSpec.innerHeader(
+      blockSize: SHA256.blockByteCount, function: .sequenceMAC, keyLength: 32)
+    _ = SequenceHashSpec.outerHeader(
       blockSize: SHA256.blockByteCount, function: .sequenceMAC, customizationLength: 4,
       keyLength: 32)
     Issue.record("not implemented")
