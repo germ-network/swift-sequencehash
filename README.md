@@ -71,6 +71,16 @@ Give each distinct use its own customization string. The API has no default; pas
 
 `SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`, a protocol that outside code cannot usefully conform to: a conformance needs a support value only this package can create, and a faked one traps when a hash or MAC is created. Only the SHA-256 conformance in this package can be used. The seal is enforced by the compiler only. Unsafe code, or a `@testable import` of a debug build, can bypass it; do not rely on it as a runtime guarantee.
 
+## Input limits
+
+Lengths and the item count are encoded in the spec's 16-byte `EncodeMSBF`/`EncodeLSBF` fields, but this package accepts only values that fit in 64 bits. The spec permits this: "EncodeMSBF" and "EncodeLSBF" each state "Implementations MAY impose upper bounds smaller than (2^128) - 1", and "Encode" states "Implementations MAY limit bytestrings to lengths below (2^128) - 1". The upper 8 bytes of every field are therefore zero, and for any input within these limits the output is byte-for-byte what an implementation using the full 128-bit range produces.
+
+- An item, the customization and a SequenceMAC key are each at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones such as watchOS on `arm64_32`.
+- A hash or MAC takes at most 2^64 - 1 items; appending past that traps.
+- SHA-256 limits its total input to 2^61 - 1 bytes (spec "Input lengths" table). This package does not track the total, which the spec allows ("Implementations MAY track aggregated input lengths").
+
+The spec's encoder examples at or above 2^64, and its error examples for -1 and 2^128, can't be expressed at this width. The tests check the low 8 bytes of the two wide examples instead.
+
 ## Key material
 
 The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O` when no longer needed for computations." The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviation: for a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive") states "Inputs that are longer than the block size of the underlying hash are hashed", and that digest, and the hasher that computes it, are held briefly and not zeroized. A 32-byte key, as in the example above, avoids this.

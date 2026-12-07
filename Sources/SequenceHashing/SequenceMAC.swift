@@ -14,6 +14,11 @@ import Crypto
 /// comparing bytes yourself; it requires exactly the hash's output length and compares in
 /// constant time.
 ///
+/// Lengths and the item count are limited to 64 bits, which the spec permits ("EncodeMSBF":
+/// "Implementations MAY impose upper bounds smaller than (2^128) - 1"). Within those limits
+/// the output equals that of an implementation using the full 128-bit range; see
+/// ``appendItem(_:)`` for the limits.
+///
 /// The value stores no key bytes, only hasher states derived from the key. Those states,
 /// and copies of this value, are key-equivalent and are not zeroized.
 ///

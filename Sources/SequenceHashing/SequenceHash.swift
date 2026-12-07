@@ -15,6 +15,11 @@ import Crypto
 /// strings") states: "if not specified by a user, the empty string is used." This API has
 /// no default, so pass an empty one explicitly if that is what you mean.
 ///
+/// Lengths and the item count are limited to 64 bits, which the spec permits ("EncodeMSBF":
+/// "Implementations MAY impose upper bounds smaller than (2^128) - 1"). Within those limits
+/// the output equals that of an implementation using the full 128-bit range; see
+/// ``appendItem(_:)`` for the limits.
+///
 /// ```swift
 /// import Crypto  // SHA256 comes from swift-crypto (CryptoKit on Apple platforms)
 /// import Foundation
