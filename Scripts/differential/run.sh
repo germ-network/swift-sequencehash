@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Differential run: one seeded case set through every requested voter.
+# Differential run: one case set, seeded or from a file, through every requested voter.
 # Usage: run.sh --seed N --count M [--voters model,py,go,swift] [--detail]
+#        run.sh --cases FILE [--voters ...] [--detail]   vote on a fixed case file
 # Runs every voter even if one fails, compares those that completed, and exits
 # non-zero if any voter failed or any case diverged. Without --detail (public
 # CI), output is aggregate only: no voter names, outputs or stderr. --detail
@@ -14,17 +15,20 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 seed=""
 count=""
+cases_file=""
 voters_csv="model,py,go,swift"
 detail=0
+usage_error=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --seed|--count|--voters)
+        --seed|--count|--voters|--cases)
             [[ $# -ge 2 ]] || { echo "run.sh: $1 requires a value" >&2; exit 2; }
             case "$1" in
                 --seed) seed="$2" ;;
                 --count) count="$2" ;;
                 --voters) voters_csv="$2" ;;
+                --cases) cases_file="$2" ;;
             esac
             shift 2
             ;;
@@ -39,8 +43,13 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if [[ -z "$seed" || -z "$count" ]]; then
-    echo "usage: $0 --seed N --count M [--voters model,py,go,swift] [--detail]" >&2
+if [[ -n "$cases_file" ]]; then
+    [[ -z "$seed" && -z "$count" && -f "$cases_file" ]] || usage_error=1
+elif [[ -z "$seed" || -z "$count" ]]; then
+    usage_error=1
+fi
+if [[ -n "$usage_error" ]]; then
+    echo "usage: $0 --cases FILE | --seed N --count M [--voters model,py,go,swift] [--detail]" >&2
     exit 2
 fi
 
@@ -53,7 +62,13 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-python3 -I -B "$script_dir/generate_cases.py" --seed "$seed" --count "$count" > "$work/cases.jsonl"
+if [[ -n "$cases_file" ]]; then
+    cp "$cases_file" "$work/cases.jsonl"
+    summary="case_file=$(basename "$cases_file")"
+else
+    python3 -I -B "$script_dir/generate_cases.py" --seed "$seed" --count "$count" > "$work/cases.jsonl"
+    summary="seed=$seed count=$count"
+fi
 
 completed_args=()
 failed_names=()
@@ -111,7 +126,7 @@ for voter in "${voters[@]}"; do
     run_voter "$voter"
 done
 
-echo "seed=$seed count=$count completed=${#completed_args[@]} failed=${#failed_names[@]}"
+echo "$summary completed=${#completed_args[@]} failed=${#failed_names[@]}"
 
 if [[ ${#failed_names[@]} -gt 0 && $detail -eq 1 ]]; then
     for i in "${!failed_names[@]}"; do

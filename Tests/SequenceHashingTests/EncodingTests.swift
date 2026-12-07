@@ -23,10 +23,18 @@ struct EncodingTests {
   }
 
   /// Both encoders match independently computed values at 255, 256, 2^32 and UInt64.max.
-  @Test(.disabled("awaiting independent reference-model values"))
+  @Test
   func encodersMatchReferenceAtWidthBoundaries() {
-    _ = (SequenceHashSpec.encodeMSBF(.max), SequenceHashSpec.encodeLSBF(.max))
-    Issue.record("not implemented")
+    let cases: [(value: UInt64, msbf: String, lsbf: String)] = [
+      (255, "000000000000000000000000000000ff", "ff000000000000000000000000000000"),
+      (256, "00000000000000000000000000000100", "00010000000000000000000000000000"),
+      (1 << 32, "00000000000000000000000100000000", "00000000010000000000000000000000"),
+      (.max, "0000000000000000ffffffffffffffff", "ffffffffffffffff0000000000000000"),
+    ]
+    for (value, msbf, lsbf) in cases {
+      #expect(SequenceHashSpec.encodeMSBF(value) == TestHex.bytes(msbf), "MSBF \(value)")
+      #expect(SequenceHashSpec.encodeLSBF(value) == TestHex.bytes(lsbf), "LSBF \(value)")
+    }
   }
 
   /// For the spec's two examples at or above 2^64, the encoders match the example's low
