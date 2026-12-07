@@ -13,12 +13,12 @@ import Crypto
 enum SequenceHashSpec {
   /// `EncodeMSBF`: 16 bytes, most significant first, zero-padded on the left.
   static func encodeMSBF(_ value: UInt64) -> [UInt8] {
-    fatalError("not implemented")
+    [UInt8](repeating: 0, count: 8) + withUnsafeBytes(of: value.bigEndian) { Array($0) }
   }
 
   /// `EncodeLSBF`: 16 bytes, least significant first, zero-padded on the right.
   static func encodeLSBF(_ value: UInt64) -> [UInt8] {
-    fatalError("not implemented")
+    withUnsafeBytes(of: value.littleEndian) { Array($0) } + [UInt8](repeating: 0, count: 8)
   }
 
   /// `Pad`: zero-pads on the right to the smallest positive multiple of `blockSize`;

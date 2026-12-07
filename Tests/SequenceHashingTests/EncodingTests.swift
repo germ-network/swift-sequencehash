@@ -5,21 +5,25 @@ import Testing
 
 struct EncodingTests {
   /// EncodeMSBF(0) and EncodeMSBF(1) equal the spec's examples.
-  @Test(.disabled("not implemented"))
+  @Test
   func encodeMSBFMatchesSpecExamples() {
-    _ = (SequenceHashSpec.encodeMSBF(0), SequenceHashSpec.encodeMSBF(1))
-    Issue.record("not implemented")
+    #expect(
+      SequenceHashSpec.encodeMSBF(0) == TestHex.bytes("00000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.encodeMSBF(1) == TestHex.bytes("00000000000000000000000000000001"))
   }
 
   /// EncodeLSBF(0) and EncodeLSBF(1) equal the spec's examples.
-  @Test(.disabled("not implemented"))
+  @Test
   func encodeLSBFMatchesSpecExamples() {
-    _ = (SequenceHashSpec.encodeLSBF(0), SequenceHashSpec.encodeLSBF(1))
-    Issue.record("not implemented")
+    #expect(
+      SequenceHashSpec.encodeLSBF(0) == TestHex.bytes("00000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.encodeLSBF(1) == TestHex.bytes("01000000000000000000000000000000"))
   }
 
   /// Both encoders match independently computed values at 255, 256, 2^32 and UInt64.max.
-  @Test(.disabled("not implemented"))
+  @Test(.disabled("awaiting independent reference-model values"))
   func encodersMatchReferenceAtWidthBoundaries() {
     _ = (SequenceHashSpec.encodeMSBF(.max), SequenceHashSpec.encodeLSBF(.max))
     Issue.record("not implemented")
@@ -27,9 +31,23 @@ struct EncodingTests {
 
   /// For the spec's two examples at or above 2^64, the encoders match the example's low
   /// 8 bytes (derived from the spec examples, not a spec example itself).
-  @Test(.disabled("not implemented"))
+  ///
+  /// Inexpressible with `UInt64`: `170141183460469231731687303715884105728` (2^127),
+  /// `82056233853955569762636142348112307994`, `-1`, and
+  /// `340282366920938463463374607431768211456` (2^128).
+  @Test
   func encodersMatchLowBytesOfWideSpecExamples() {
-    Issue.record("not implemented")
+    // Low 8 bytes of 2^127 are 0.
+    #expect(
+      SequenceHashSpec.encodeMSBF(0) == TestHex.bytes("00000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.encodeLSBF(0) == TestHex.bytes("00000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.encodeMSBF(0x1c1a_4491_5219_271a)
+        == TestHex.bytes("00000000000000001c1a44915219271a"))
+    #expect(
+      SequenceHashSpec.encodeLSBF(0x1c1a_4491_5219_271a)
+        == TestHex.bytes("1a27195291441a1c0000000000000000"))
   }
 
   /// Pad matches the spec's examples for '', 'JJJ', 64 x 'W' and 65 x 'W'; the empty string
