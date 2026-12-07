@@ -16,6 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import boundary_kats  # noqa: E402,F401
 import compare  # noqa: E402,F401
 import generate_cases  # noqa: E402,F401
 
@@ -406,6 +407,54 @@ class SelftestTests(unittest.TestCase):
             "outer.update(encode_msbf(len(items) % 256))",
         )
         self.assertGreater(len(divs), 0)
+
+
+class BoundaryKATTests(unittest.TestCase):
+    """The boundary fixture's matrix, byte derivation, provenance and check."""
+
+    @unittest.skip("not implemented")
+    def test_matrix_covers_every_boundary_value(self):
+        """Every item length, item count, customizer length and key length from the boundary table has a row in its group: hash and MAC for items and customizers, MAC for keys (0, 1 and 31 must fail), plus the named cross products."""
+
+    @unittest.skip("not implemented")
+    def test_case_bytes_come_from_one_seeded_stream(self):
+        """Case bytes are read from one ByteStream(seed) in case order, key then customizer then items, across reads of mixed sizes, so the same seed always yields the same cases."""
+
+    @unittest.skip("not implemented")
+    def test_fixture_records_provenance(self):
+        """The fixture records the generator, the seed, the byte-stream rule, the spec and peer SHAs that fetch-pinned.sh pins, and the date."""
+
+    @unittest.skip("not implemented")
+    def test_differences_report_provenance_and_ignore_the_date(self):
+        """A changed seed, pin or case count is reported as provenance; a changed date alone is no difference."""
+
+    @unittest.skip("not implemented")
+    def test_voters_are_model_py_and_go_on_the_recorded_cases(self):
+        """main write, with subprocess.run patched to intercept only the run.sh call: that argv is run.sh --cases <path> --voters model,py,go without --detail, and the file at <path> holds exactly the fixture's cases at call time."""
+
+    @unittest.skip("not implemented")
+    def test_recorded_outcomes_are_the_model_voters_results(self):
+        """Fixture outcomes equal the model voter's results over the voted case file as captured at call time, for the full matrix."""
+
+    @unittest.skip("not implemented")
+    def test_disagreement_writes_and_passes_nothing(self):
+        """With the run.sh call failing, write leaves no fixture and prints the --detail rerun command with a case file that still exists; check on a fixture just written with an agreeing run.sh fails once run.sh fails, having voted on that fixture's cases."""
+
+    @unittest.skip("not implemented")
+    def test_check_passes_unchanged_and_fails_tampered(self):
+        """With agreeing voters, check passes on a freshly written fixture and fails on a tampered output, printing case ids and never an output."""
+
+
+class RunScriptTests(unittest.TestCase):
+    """run.sh and fetch-pinned.sh options the boundary fixture relies on."""
+
+    @unittest.skip("not implemented")
+    def test_fetch_pinned_prints_pinned_sha(self):
+        """fetch-pinned.sh --sha <spec|py|go> prints that target's 40-hex pinned commit (spec equal to the README's pin) and fetches nothing."""
+
+    @unittest.skip("not implemented")
+    def test_run_sh_takes_a_case_file_or_a_seed(self):
+        """run.sh requires exactly one of --cases or --seed with --count, and runs the voters over the whole case file: valid cases complete; a multi-case file whose last case is malformed fails the voter."""
 
 
 if __name__ == "__main__":
