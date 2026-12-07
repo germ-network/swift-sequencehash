@@ -6,7 +6,8 @@ import Crypto
   import Foundation
 #endif
 
-/// The spec's function indicators; no other value may be used.
+/// Function indicators (spec "Function indicators":
+/// "Function indicators other than `F_SEQHSH` and `F_SEQMAC` MUST NOT be used.").
 enum FunctionIndicator: UInt64 {
   case sequenceMAC = 1
   case sequenceHash = 2
@@ -28,11 +29,13 @@ struct SequenceFunction<H: HashFunction>: Sendable {
   /// Absorbs the key and customizer blocks and headers. `key` is read only for the duration
   /// of this call; SequenceHash passes an empty buffer.
   ///
-  /// Callers guarantee the spec's pairing: an empty key with `.sequenceHash`, a key of at
-  /// least 32 bytes with `.sequenceMAC`. `K_I` and `K_O` are absorbed straight from `key`
-  /// with `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)`, so no block-sized copy of
-  /// the key is made (a key longer than a block leaves an un-zeroized `H(K)`). The customization
-  /// is copied once, so `len(S)` and `S'` come from the same bytes.
+  /// Callers guarantee the spec's pairing: an empty key with `.sequenceHash` (spec
+  /// "Worked Examples > SequenceHash": "The key value for SequenceHash is fixed as a
+  /// zero-length bytestring"), a key of at least 32 bytes with `.sequenceMAC` (spec
+  /// "SequenceMAC": "IFF len(K) >= 32"). `K_I` and `K_O` are absorbed straight from `key`
+  /// with `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)`, so no block-sized copy
+  /// of the key is made (a key longer than a block leaves an un-zeroized `H(K)`). The
+  /// customization is copied once, so `len(S)` and `S'` come from the same bytes.
   init(key: UnsafeRawBufferPointer, customization: some DataProtocol, function: FunctionIndicator) {
     var customizationBytes: [UInt8] = []
     for region in customization.regions {

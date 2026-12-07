@@ -11,9 +11,9 @@ import Crypto
 /// Unlike a plain hash, item boundaries are part of the input: `["ab"]`, `["a", "b"]`,
 /// `[]` and `[""]` all hash differently.
 ///
-/// Give every distinct use its own customization string. The spec defaults to an empty
-/// customization; this API has no default, so pass an empty one explicitly if that is what
-/// you mean.
+/// Give every distinct use its own customization string. The spec ("Customization
+/// strings") states: "if not specified by a user, the empty string is used." This API has
+/// no default, so pass an empty one explicitly if that is what you mean.
 ///
 /// ```swift
 /// import Crypto  // SHA256 comes from swift-crypto (CryptoKit on Apple platforms)
@@ -30,8 +30,8 @@ public struct SequenceHash<H: SequenceHashFunction>: Sendable {
 
   /// Creates an empty sequence hash bound to `customization`.
   ///
-  /// Pass an empty customization only if this use needs no domain separation; it equals
-  /// the spec's default.
+  /// Pass an empty customization only if this use needs no domain separation; the spec
+  /// ("Customization strings") states: "if not specified by a user, the empty string is used."
   public init(customization: some DataProtocol) {
     // Evaluated so that a conformance faking its support token traps here.
     _ = H.sequenceHashSupport
@@ -42,11 +42,14 @@ public struct SequenceHash<H: SequenceHashFunction>: Sendable {
     )
   }
 
-  /// Adds `item` as the next item in the sequence. One call is one item.
+  /// Adds `item` as the next item in the sequence.
   ///
-  /// Calls do not concatenate: `appendItem(a); appendItem(b)` is the sequence `[a, b]`, not
-  /// `[a + b]`. An empty `item` is an item, not a no-op. An item can be at most `Int.max`
-  /// bytes, and a hash at most `UInt64.max` items.
+  /// One call is one item. Calls do not concatenate: `appendItem(a); appendItem(b)` is
+  /// the sequence `[a, b]`, not `[a + b]`. An empty `item` is an item, not a no-op. An item
+  /// can be at most `Int.max` bytes, and a hash at most `UInt64.max` items; total input is
+  /// also bounded by SHA-256's maximum of 2^61 - 1 bytes (spec "Input lengths" table,
+  /// SHA-256 row) and is not checked, and exceeding the item or count bound traps (spec
+  /// "Encode": "Implementation documentation MUST document input length limits.").
   public mutating func appendItem(_ item: some DataProtocol) {
     function.append(item)
   }
