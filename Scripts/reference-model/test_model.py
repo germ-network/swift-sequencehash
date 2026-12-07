@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
@@ -370,6 +371,12 @@ class SpecQuotes(unittest.TestCase):
         self.assertEqual(required - quoted, set())
 
 
+def _load_cctv_vectors(subpath: str) -> list[dict]:
+    assert CCTV_DIR is not None
+    with open(os.path.join(CCTV_DIR, subpath), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 class CCTVVectors(unittest.TestCase):
     """CCTV sequencehash SHA-256 vectors at the pinned commit.
 
@@ -377,17 +384,56 @@ class CCTVVectors(unittest.TestCase):
     voter uses); inner_hash and both headers from sequence_function.
     """
 
+    def _assert_cctv_match(self, vec: dict, expected_function_id: int) -> None:
+        self.assertEqual(vec["hash_name"], "sha256")
+        self.assertEqual(vec["function_id"], expected_function_id)
+        self.assertFalse(vec["must_fail"])
+        k = bytes.fromhex(vec["key"])
+        s = bytes.fromhex(vec["customizer"])
+        items = [bytes.fromhex(x) for x in vec["inputs"]]
+        if expected_function_id == model.F_SEQHSH:
+            self.assertEqual(k, b"")
+            out = model.sequence_hash(s, items)
+        else:
+            out = model.sequence_mac(k, s, items)
+        trace = model.sequence_function(k, s, expected_function_id, items)
+        self.assertEqual(out.hex(), vec["final_output"])
+        self.assertEqual(trace.inner_hash.hex(), vec["inner_hash"])
+        self.assertEqual(trace.inner_header.hex(), vec["inner_header"])
+        self.assertEqual(trace.outer_header.hex(), vec["outer_header"])
+
     def test_hash_vectors_match(self):
         """All 384 hash vectors: final output, inner hash and both headers."""
-        self.fail("not implemented")
+        vectors = _load_cctv_vectors(os.path.join("hash", "vectors_sha256.json"))
+        self.assertEqual(len(vectors), 384)
+        for idx, vec in enumerate(vectors):
+            with self.subTest(index=idx):
+                self._assert_cctv_match(vec, model.F_SEQHSH)
 
     def test_mac_vectors_match(self):
         """All 256 MAC vectors without must_fail: final output, inner hash and both headers."""
-        self.fail("not implemented")
+        all_vectors = _load_cctv_vectors(os.path.join("mac", "vectors_sha256.json"))
+        passing = [v for v in all_vectors if not v["must_fail"]]
+        self.assertEqual(len(passing), 256)
+        for idx, vec in enumerate(passing):
+            with self.subTest(index=idx):
+                self._assert_cctv_match(vec, model.F_SEQMAC)
 
     def test_mac_must_fail_vectors_rejected(self):
         """All 128 must_fail MAC vectors raise KeyTooShortError."""
-        self.fail("not implemented")
+        all_vectors = _load_cctv_vectors(os.path.join("mac", "vectors_sha256.json"))
+        failing = [v for v in all_vectors if v["must_fail"]]
+        self.assertEqual(len(failing), 128)
+        for idx, vec in enumerate(failing):
+            with self.subTest(index=idx):
+                self.assertEqual(vec["hash_name"], "sha256")
+                self.assertEqual(vec["function_id"], model.F_SEQMAC)
+                k = bytes.fromhex(vec["key"])
+                s = bytes.fromhex(vec["customizer"])
+                items = [bytes.fromhex(x) for x in vec["inputs"]]
+                self.assertLess(len(k), 32)
+                with self.assertRaises(model.KeyTooShortError):
+                    model.sequence_mac(k, s, items)
 
 
 if __name__ == "__main__":
