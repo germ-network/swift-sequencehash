@@ -1,0 +1,55 @@
+name: Fuzz
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "Sources/**"
+      - "Package.swift"
+      - "Tests/Fuzz/**"
+      - ".github/workflows/fuzz.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    container: swift:6.4-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - working-directory: Tests/Fuzz
+        run: swift build -c release --sanitize=fuzzer --sanitize=address
+      # A failure is reproduced locally from the printed seed with the same toolchain,
+      # swift-crypto version and architecture. The fuzzer's own output stays in a file that is never printed
+      # or uploaded.
+      - run: |
+          set -eu
+          runs=250000
+          seed=$((GITHUB_RUN_ID % 2147483647 + 1))
+          echo "seed=$seed runs=$runs"
+          swift --version
+          grep -A6 '"swift-crypto"' Tests/Fuzz/Package.resolved | grep '"version"'
+          log="$RUNNER_TEMP/fuzz.log"
+          status=0
+          Tests/Fuzz/.build/release/SequenceHashFuzz -runs="$runs" -seed="$seed" \
+            -max_len=256 -artifact_prefix="$RUNNER_TEMP/" >"$log" 2>&1 || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "fuzzer failed"
+            exit 1
+          fi
+          if ! grep -q "Done $runs runs" "$log"; then
+            echo "fuzzer did not complete $runs runs"
+            exit 1
+          fi
+          echo "passed"

@@ -16,3 +16,7 @@ Thanks for helping. Please read these rules before opening a pull request.
 
 - **Model and harness checks:** fetch the pinned spec and CCTV vectors into temporary directories with `Scripts/fetch-pinned.sh spec <spec-dir>` and `Scripts/fetch-cctv.sh <cctv-dir>`, then run `python3 -I -B Scripts/reference-model/test_model.py --spec <spec-dir>/sequencehash.md --cctv <cctv-dir> -v` and `python3 -I -B Scripts/differential/test_harness.py -v`.
 - **Differential run:** `Scripts/differential/run.sh --seed 1 --count 2000 --voters model,py,go,swift --detail` fetches the pinned peers into a temporary directory, runs every requested voter, and compares their outputs. Omit `--detail` for summary-only output; `--detail` output about a peer is reported privately, not pasted in public.
+
+## Fuzzing
+
+- **Fuzz harness:** `Tests/Fuzz` is a libFuzzer harness over the hash and MAC invariants. CI runs it on changes to `Sources/`, `Package.swift` or the harness and prints the seed, the toolchain and swift-crypto versions and pass/fail; the fuzzer's own output stays private. A seed reproduces a failure only with the same toolchain, swift-crypto version and architecture: delete any local `Tests/Fuzz/Package.resolved`, use the image tag matching the printed toolchain, and run `docker run --rm --platform linux/amd64 -v "$PWD":/pkg -w /pkg/Tests/Fuzz swift:6.4-noble sh -c 'swift build -c release --sanitize=fuzzer --sanitize=address && .build/release/SequenceHashFuzz -runs=250000 -seed=<seed> -max_len=256 -artifact_prefix=/pkg/Tests/Fuzz/; s=$?; rm -rf .build; exit $s'`.
