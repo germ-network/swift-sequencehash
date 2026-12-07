@@ -100,11 +100,19 @@ struct WorkedExampleTests {
   }
 
   /// The spec's SequenceMAC worked example code is 484ad123...15c3.
-  @Test(.disabled("not implemented"))
-  func macWorkedExampleCodeMatches() {
-    let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: 32))
-    _ = try? SequenceMAC<SHA256>.authenticationCode(
-      for: [[UInt8]](), using: key, customization: [0x00, 0x00, 0x00, 0x00])
-    Issue.record("not implemented")
+  @Test
+  func macWorkedExampleCodeMatches() throws {
+    let key = SymmetricKey(
+      data: TestHex.bytes("27ece6764c77eb17e28a4031878198f37ce95207205fba8671390c8d7449dc91"))
+    let customization = TestHex.bytes("00000000")
+    let items = [
+      TestHex.bytes("74aee83f30db3fd88d6e31ad41710cb8d9a5dd01aad1d1"),
+      TestHex.bytes("f1ed6e58d442903e34571544a8af4f49e86790417916f538746911edbbd34fb9"),
+      TestHex.bytes("bd121635c5c732"),
+    ]
+    let code = try SequenceMAC<SHA256>.authenticationCode(
+      for: items, using: key, customization: customization)
+    #expect(
+      code == TestHex.bytes("484ad123ab6f1fea03ac9ae765a38bd34128367f408eada7ff8c21b3cd8515c3"))
   }
 }

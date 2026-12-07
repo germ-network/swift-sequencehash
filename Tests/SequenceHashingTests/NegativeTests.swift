@@ -7,13 +7,18 @@ struct NegativeTests {
 
   /// Every key length from 0 to 31 bytes throws keyTooShort, from init and the one-shot
   /// authenticationCode form.
-  @Test(.disabled("not implemented"))
+  @Test
   func keysShorterThan32BytesAreRejected() {
-    let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: 31))
-    #expect(throws: SequenceMACError.keyTooShort) {
-      try SequenceMAC<SHA256>(key: key, customization: [UInt8]())
+    for count in 0..<32 {
+      let key = SymmetricKey(data: [UInt8](repeating: 0x11, count: count))
+      #expect(throws: SequenceMACError.keyTooShort) {
+        try SequenceMAC<SHA256>(key: key, customization: [UInt8]())
+      }
+      #expect(throws: SequenceMACError.keyTooShort) {
+        try SequenceMAC<SHA256>.authenticationCode(
+          for: [[UInt8]](), using: key, customization: [UInt8]())
+      }
     }
-    Issue.record("not implemented")
   }
 
   /// Codes of 0, 1, 31, 33 and 64 bytes are rejected, by the running MAC.

@@ -41,7 +41,12 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
   public init(key: SymmetricKey, customization: some DataProtocol) throws(SequenceMACError) {
     // Evaluated so that a conformance faking its support token traps here.
     _ = H.sequenceHashSupport
-    fatalError("not implemented")
+    guard key.bitCount >= 256 else {
+      throw .keyTooShort
+    }
+    function = key.withUnsafeBytes {
+      SequenceFunction(key: $0, customization: customization, function: .sequenceMAC)
+    }
   }
 
   /// Adds `item` as the next item in the sequence. One call is one item.
