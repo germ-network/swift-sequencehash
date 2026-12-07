@@ -1,37 +1,49 @@
+import Crypto
+import Foundation
 import Testing
 
 @testable import SequenceHashing
 
 struct CCTVConformanceTests {
-  /// Every CCTV SHA-256 SequenceHash vector at the pinned commit matches its digest and intermediates.
+  /// The two SHA-256 files load with CCTV's counts: 384 SequenceHash vectors with an empty key
+  /// and no flags, and 384 SequenceMAC vectors in exactly three classes of 128: a 32-byte key
+  /// with no flags; may_warn only with a longer key; must_fail, may_fail and may_warn with a
+  /// 16-byte key.
   @Test(.disabled("not implemented"))
-  func sha256HashVectorsMatch() {
+  func sha256VectorFilesHaveExpectedCounts() throws {
     Issue.record("not implemented")
   }
 
-  /// Every file at the CCTV pin is either run or excluded by name with a reason; an unknown
-  /// file fails.
+  /// A vector decodes CCTV's hex fields to the bytes they spell; odd-length or non-hex strings
+  /// are rejected.
+  @Test(.disabled("not implemented"))
+  func vectorDecodesHexFields() throws {
+    Issue.record("not implemented")
+  }
+
+  /// Reports each vector file at the CCTV pin that this suite does not run, with the reason.
   @Test(.disabled("not implemented"))
   func excludedVectorFilesAreReportedWithReasons() {
     Issue.record("not implemented")
   }
 
-  /// With CI set, missing vector files or a checksum mismatch fail rather than skip.
+  /// All 384 CCTV SHA-256 SequenceHash vectors at the pinned commit match their digest and
+  /// intermediates.
   @Test(.disabled("not implemented"))
-  func missingOrTamperedVectorsFailInCI() {
+  func sha256HashVectorsMatch() throws {
     Issue.record("not implemented")
   }
 
-  /// Every CCTV SHA-256 SequenceMAC vector without must_fail at the pinned commit matches its
-  /// code and intermediates.
+  /// All 256 CCTV SHA-256 SequenceMAC vectors without must_fail at the pinned commit match
+  /// their code and intermediates.
   @Test(.disabled("not implemented"))
-  func sha256MACVectorsMatch() {
+  func sha256MACVectorsMatch() throws {
     Issue.record("not implemented")
   }
 
-  /// Every CCTV SHA-256 SequenceMAC vector flagged must_fail is rejected with keyTooShort.
+  /// All 128 CCTV SHA-256 SequenceMAC vectors flagged must_fail are rejected with keyTooShort.
   @Test(.disabled("not implemented"))
-  func mustFailMACVectorsAreRejected() {
+  func mustFailMACVectorsAreRejected() throws {
     Issue.record("not implemented")
   }
 }
