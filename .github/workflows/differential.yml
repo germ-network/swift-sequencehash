@@ -10,6 +10,7 @@ on:
       - "Sources/**"
       - "Package.swift"
       - "Scripts/**"
+      - "Tests/SequenceHashingTests/Fixtures/**"
       - ".github/workflows/differential.yml"
   push:
     branches: [main]
@@ -65,5 +66,7 @@ jobs:
         run: python3 -I -B Scripts/reference-model/test_model.py --spec "$RUNNER_TEMP/spec/sequencehash.md" --cctv .build/cctv -v
       - name: Harness self-checks
         run: python3 -I -B Scripts/differential/test_harness.py -v
+      - name: Boundary fixture
+        run: python3 -I -B Scripts/differential/boundary_kats.py check Tests/SequenceHashingTests/Fixtures/boundary-kats.json
       - name: Differential run
         run: Scripts/differential/run.sh --seed "$SEED" --count "$COUNT" --voters model,py,go,swift

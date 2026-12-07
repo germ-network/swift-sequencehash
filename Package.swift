@@ -24,7 +24,8 @@ let package = Package(
     ),
     .testTarget(
       name: "SequenceHashingTests",
-      dependencies: ["SequenceHashing"]
+      dependencies: ["SequenceHashing"],
+      exclude: ["Fixtures"]
     ),
   ]
 )
