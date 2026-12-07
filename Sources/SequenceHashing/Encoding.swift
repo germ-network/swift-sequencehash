@@ -77,7 +77,10 @@ enum SequenceHashSpec {
     function: FunctionIndicator,
     keyLength: UInt64
   ) -> [UInt8] {
-    fatalError("not implemented")
+    pad(
+      Array("SEQHSH_I".utf8) + encodeMSBF(function.rawValue) + encodeMSBF(keyLength),
+      toMultipleOf: blockSize
+    )
   }
 
   /// `HeaderO(b, F, S, K)`; field order is `F`, `len(S)`, `len(K)`.
@@ -87,6 +90,10 @@ enum SequenceHashSpec {
     customizationLength: UInt64,
     keyLength: UInt64
   ) -> [UInt8] {
-    fatalError("not implemented")
+    pad(
+      Array("SEQHSH_O".utf8) + encodeMSBF(function.rawValue) + encodeMSBF(customizationLength)
+        + encodeMSBF(keyLength),
+      toMultipleOf: blockSize
+    )
   }
 }

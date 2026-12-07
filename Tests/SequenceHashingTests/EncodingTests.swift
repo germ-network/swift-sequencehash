@@ -134,13 +134,33 @@ struct EncodingTests {
 
   /// HeaderI and HeaderO match both spec worked examples, which between them set the
   /// function indicator, len(S) and len(K) to distinct values.
-  @Test(.disabled("not implemented"))
+  @Test
   func headersMatchSpecExamples() {
-    _ = SequenceHashSpec.innerHeader(
-      blockSize: SHA256.blockByteCount, function: .sequenceMAC, keyLength: 32)
-    _ = SequenceHashSpec.outerHeader(
-      blockSize: SHA256.blockByteCount, function: .sequenceMAC, customizationLength: 4,
-      keyLength: 32)
-    Issue.record("not implemented")
+    #expect(
+      SequenceHashSpec.innerHeader(
+        blockSize: SHA256.blockByteCount, function: .sequenceHash, keyLength: 0)
+        == TestHex.bytes(
+          "5345514853485f49000000000000000000000000000000020000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.outerHeader(
+        blockSize: SHA256.blockByteCount, function: .sequenceHash, customizationLength: 0,
+        keyLength: 0)
+        == TestHex.bytes(
+          "5345514853485f4f000000000000000000000000000000020000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.innerHeader(
+        blockSize: SHA256.blockByteCount, function: .sequenceMAC, keyLength: 32)
+        == TestHex.bytes(
+          "5345514853485f49000000000000000000000000000000010000000000000000"
+            + "0000000000000020000000000000000000000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.outerHeader(
+        blockSize: SHA256.blockByteCount, function: .sequenceMAC, customizationLength: 4,
+        keyLength: 32)
+        == TestHex.bytes(
+          "5345514853485f4f000000000000000000000000000000010000000000000000"
+            + "0000000000000004000000000000000000000000000000200000000000000000"))
   }
 }
