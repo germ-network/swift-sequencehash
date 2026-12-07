@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CI: "true"
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -22,6 +25,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: cctv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/cctv
+          key: cctv-${{ hashFiles('Scripts/fetch-cctv.sh') }}
+      - run: Scripts/fetch-cctv.sh .build/cctv
+      # The script must reject a vector file that changed after it was fetched.
+      - run: |
+          cp -R .build/cctv "$RUNNER_TEMP/tampered"
+          printf x >> "$RUNNER_TEMP/tampered/mac/vectors_sha256.json"
+          if out=$(Scripts/fetch-cctv.sh "$RUNNER_TEMP/tampered" 2>&1); then
+            echo "tampered copy was accepted" >&2
+            exit 1
+          fi
+          grep -q mac/vectors_sha256.json <<<"$out"
       - run: swift test
 
   apple-platforms:
@@ -52,6 +70,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: cctv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/cctv
+          key: cctv-${{ hashFiles('Scripts/fetch-cctv.sh') }}
+      - if: steps.cctv.outputs.cache-hit != 'true'
+        run: apt-get update -q && apt-get install -yq --no-install-recommends curl ca-certificates
+      - run: Scripts/fetch-cctv.sh .build/cctv
+      # The script must reject a vector file that changed after it was fetched.
+      - run: |
+          cp -R .build/cctv "$RUNNER_TEMP/tampered"
+          printf x >> "$RUNNER_TEMP/tampered/mac/vectors_sha256.json"
+          if out=$(Scripts/fetch-cctv.sh "$RUNNER_TEMP/tampered" 2>&1); then
+            echo "tampered copy was accepted" >&2
+            exit 1
+          fi
+          grep -q mac/vectors_sha256.json <<<"$out"
       - run: swift test
 
   lint:
