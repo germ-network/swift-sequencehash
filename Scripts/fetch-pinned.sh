@@ -5,6 +5,8 @@
 #   py    trailofbits/sequencehash-py (Apache-2.0)
 #   go    trailofbits/sequencehash-go (Apache-2.0)
 set -euo pipefail
+# Git must act only on the destination repository, never one named by the caller's environment.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 
 if [[ $# -ne 2 ]]; then
     echo "usage: $0 <spec|py|go> <dest-dir>" >&2
