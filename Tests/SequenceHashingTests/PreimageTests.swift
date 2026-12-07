@@ -10,12 +10,52 @@ struct PreimageTests {
   /// H(outer stream || EncodeMSBF(n) || EncodeMSBF(L) || H(inner stream)), for SequenceHash
   /// (empty key) and SequenceMAC keys of 32, 64 and 65 bytes, including a key and
   /// customization both longer than a block.
-  @Test(
-    .disabled("not implemented"),
-    arguments: [(0, 0), (0, 3), (32, 2), (64, 2), (65, 2), (65, 65)]
-  )
+  @Test(arguments: [(0, 0), (0, 3), (32, 2), (64, 2), (65, 2), (65, 65)])
   func streamsMatchSpecFormula(keyLength: Int, customizationLength: Int) {
-    Issue.record("not implemented")
+    let key = (0..<keyLength).map { UInt8(truncatingIfNeeded: $0 + 1) }
+    let customization = (0..<customizationLength).map { UInt8(truncatingIfNeeded: $0 + 0x80) }
+    let items: [[UInt8]] = [[], [0x01], [UInt8](repeating: 0x5a, count: 130)]
+    let indicator: FunctionIndicator = keyLength == 0 ? .sequenceHash : .sequenceMAC
+    let function: SequenceFunction<RecordingHash> = {
+      var function = key.withUnsafeBytes {
+        SequenceFunction<RecordingHash>(
+          key: $0,
+          customization: customization,
+          function: indicator
+        )
+      }
+      for item in items {
+        function.append(item)
+      }
+      return function
+    }()
+    let blockSize = SHA256.blockByteCount
+
+    let expectedInner =
+      deriveBlock(key, tweak: 0x55)
+      + SequenceHashSpec.innerHeader(
+        blockSize: blockSize,
+        function: indicator,
+        keyLength: UInt64(keyLength)
+      )
+      + items.flatMap { $0 + SequenceHashSpec.encodeLSBF(UInt64($0.count)) }
+    let expectedOuter =
+      deriveBlock(key, tweak: 0xaa)
+      + SequenceHashSpec.outerHeader(
+        blockSize: blockSize,
+        function: indicator,
+        customizationLength: UInt64(customizationLength),
+        keyLength: UInt64(keyLength)
+      )
+      + deriveBlock(customization, tweak: 0x00)
+    #expect(function.inner.absorbed == expectedInner)
+    #expect(function.outer.absorbed == expectedOuter)
+
+    let expectedTail =
+      SequenceHashSpec.encodeMSBF(UInt64(items.count))
+      + SequenceHashSpec.encodeMSBF(UInt64(SHA256.byteCount))
+      + Array(SHA256.hash(data: expectedInner))
+    #expect(function.finalize() == SHA256.hash(data: expectedOuter + expectedTail))
   }
 
   /// Decoding the inner stream right to left by its length suffixes recovers the
