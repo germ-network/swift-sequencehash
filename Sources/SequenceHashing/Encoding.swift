@@ -38,14 +38,37 @@ enum SequenceHashSpec {
   /// The block is absorbed in pieces (the tweaked first byte, the rest of `input` or of
   /// `H(input)`, then the zero padding) so no block-sized copy of `input` is made; wiping
   /// the hasher's own buffer is left to the Crypto implementation. For an input longer
-  /// than a block, the `H(input)` digest is held briefly and not zeroized. An empty input
-  /// still absorbs the tweak byte, and a block-length input gets no padding.
+  /// than a block, the `H(input)` digest and the hasher that computes it are held briefly
+  /// and not zeroized. An empty input still absorbs the tweak byte, and a block-length
+  /// input gets no padding.
   static func absorbDerivedBlock<H: HashFunction>(
     from input: UnsafeRawBufferPointer,
     tweak: UInt8,
     into hasher: inout H
   ) {
-    fatalError("not implemented")
+    let blockByteCount = H.blockByteCount
+    precondition(H.Digest.byteCount <= blockByteCount, "digest exceeds block size")
+
+    func absorb(_ source: UnsafeRawBufferPointer) {
+      let tweakedFirst = (source.first ?? 0) ^ tweak
+      withUnsafeBytes(of: tweakedFirst) { hasher.update(bufferPointer: $0) }
+      if source.count > 1 {
+        hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: source.dropFirst()))
+      }
+      let zeroCount = blockByteCount - max(source.count, 1)
+      if zeroCount > 0 {
+        hasher.update(data: [UInt8](repeating: 0, count: zeroCount))
+      }
+    }
+
+    if input.count <= blockByteCount {
+      absorb(input)
+    } else {
+      var digestHasher = H()
+      digestHasher.update(bufferPointer: input)
+      let digest = digestHasher.finalize()
+      digest.withUnsafeBytes { absorb($0) }
+    }
   }
 
   /// `HeaderI(b, F, K)`.

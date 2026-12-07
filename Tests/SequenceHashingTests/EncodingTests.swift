@@ -91,17 +91,45 @@ struct EncodingTests {
   }
 
   /// The bytes absorbed for Derive match the spec's three SHA-256 examples (empty, 64-byte
-  /// with no padding, 65-byte hashed then padded) and an empty input with a non-zero tweak;
-  /// each absorbs exactly one block.
-  @Test(.disabled("not implemented"))
+  /// with no padding, 65-byte hashed then padded) and the SequenceHash worked example's
+  /// `K_I = 55 || 00×63` and `K_O = aa || 00×63` for the empty key; each absorbs exactly
+  /// one block.
+  @Test
   func deriveMatchesSpecExamples() {
-    let input = [UInt8](repeating: 0x57, count: 65)
-    var hasher = RecordingHash()
-    input.withUnsafeBytes {
-      SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: 0x5a, into: &hasher)
+    func derive(_ input: [UInt8], tweak: UInt8) -> [UInt8] {
+      var hasher = RecordingHash()
+      input.withUnsafeBytes {
+        SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: tweak, into: &hasher)
+      }
+      #expect(hasher.absorbed.count == SHA256.blockByteCount)
+      return hasher.absorbed
     }
-    _ = hasher.absorbed
-    Issue.record("not implemented")
+
+    #expect(
+      derive([], tweak: 0x00)
+        == TestHex.bytes(
+          "0000000000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      derive([UInt8](repeating: 0x57, count: 64), tweak: 0xff)
+        == TestHex.bytes(
+          "a857575757575757575757575757575757575757575757575757575757575757"
+            + "5757575757575757575757575757575757575757575757575757575757575757"))
+    #expect(
+      derive([UInt8](repeating: 0x57, count: 65), tweak: 0x5a)
+        == TestHex.bytes(
+          "f26baffba4cd6018bebed0b8ed10bbe3ea892a8dfb03b992d2e270b3eb9faa8a"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      derive([], tweak: 0x55)
+        == TestHex.bytes(
+          "5500000000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      derive([], tweak: 0xaa)
+        == TestHex.bytes(
+          "aa00000000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
   }
 
   /// HeaderI and HeaderO match both spec worked examples, which between them set the
