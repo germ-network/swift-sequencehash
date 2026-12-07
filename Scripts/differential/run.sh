@@ -87,9 +87,17 @@ run_voter() {
                 "$script_dir/../fetch-pinned.sh" go "$work/go-peer" \
                     && mkdir -p "$work/go-peer/cmd/voter" \
                     && cp "$script_dir/go-voter/main.go" "$work/go-peer/cmd/voter/main.go" \
-                    && (cd "$work/go-peer" && env -u GOFLAGS GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local go build -o "$work/go-voter-bin" ./cmd/voter) \
+                    && (cd "$work/go-peer" && env -u GOFLAGS GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local go build -o "$work/go-voter-bin" ./cmd/voter >&2) \
                     && "$work/go-voter-bin" < "$work/cases.jsonl" > "$out"
             ) 2> "$err" || rc=$?
+            ;;
+        swift)
+            (
+                swift build -c release --package-path "$script_dir/swift-voter" --scratch-path "$work/swift-build" >&2 \
+                    && bin_dir="$(swift build -c release --package-path "$script_dir/swift-voter" --scratch-path "$work/swift-build" --show-bin-path)" \
+                    && "$bin_dir/SwiftVoter" < "$work/cases.jsonl" > "$out"
+            ) 2> "$err" || rc=$?
+            rm -f "$script_dir/swift-voter/Package.resolved"
             ;;
         *)
             echo "voter '$name' is not available" > "$err"
