@@ -25,10 +25,10 @@ set -euo pipefail
 export LC_ALL=C
 
 root=${1:-$(cd "$(dirname "$0")/.." && pwd)}
-[ $# -le 1 ] && [ -d "$root/Sources" ] && [ -f "$root/Package.swift" ] || {
+if [ $# -gt 1 ] || [ ! -d "$root/Sources" ] || [ ! -f "$root/Package.swift" ]; then
   echo "usage: $0 [package-root]" >&2
   exit 2
-}
+fi
 
 read -r -d '' scan <<'AWK' || true
 function report(rule, text) {
