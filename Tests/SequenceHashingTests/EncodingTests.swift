@@ -82,12 +82,21 @@ struct EncodingTests {
 
   /// An appended item is absorbed as Encode(item): the spec's examples for '', 'AAA' and
   /// 'SEQUENCEHASH'.
-  @Test(.disabled("not implemented"))
+  @Test
   func encodeMatchesSpecExamples() {
-    var function = SequenceFunction<RecordingHash>(hashCustomization: [UInt8]())
-    function.append(Array("AAA".utf8))
-    _ = function.inner.absorbed
-    Issue.record("not implemented")
+    func encoded(_ item: [UInt8]) -> [UInt8] {
+      var function = SequenceFunction<RecordingHash>(hashCustomization: [UInt8]())
+      let prefixCount = function.inner.absorbed.count
+      function.append(item)
+      return Array(function.inner.absorbed.dropFirst(prefixCount))
+    }
+
+    #expect(encoded([]) == TestHex.bytes("00000000000000000000000000000000"))
+    #expect(
+      encoded(Array("AAA".utf8)) == TestHex.bytes("41414103000000000000000000000000000000"))
+    #expect(
+      encoded(Array("SEQUENCEHASH".utf8))
+        == TestHex.bytes("53455155454e4345484153480c000000000000000000000000000000"))
   }
 
   /// The bytes absorbed for Derive match the spec's three SHA-256 examples (empty, 64-byte
