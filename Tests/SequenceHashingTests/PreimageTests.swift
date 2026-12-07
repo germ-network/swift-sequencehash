@@ -8,37 +8,30 @@ struct PreimageTests {
   /// The inner hasher absorbs exactly K_I || HeaderI || Encode(M_1) || ... || Encode(M_n)
   /// and the outer hasher K_O || HeaderO || S', each key block once, and the output is
   /// H(outer stream || EncodeMSBF(n) || EncodeMSBF(L) || H(inner stream)), for SequenceHash
-  /// (empty key) and SequenceMAC keys of 32, 64 and 65 bytes, including a key and
-  /// customization both longer than a block.
+  /// and SequenceMAC.
   @Test(arguments: [(0, 0), (0, 3), (32, 2), (64, 2), (65, 2), (65, 65)])
   func streamsMatchSpecFormula(keyLength: Int, customizationLength: Int) {
     let key = (0..<keyLength).map { UInt8(truncatingIfNeeded: $0 + 1) }
     let customization = (0..<customizationLength).map { UInt8(truncatingIfNeeded: $0 + 0x80) }
     let items: [[UInt8]] = [[], [0x01], [UInt8](repeating: 0x5a, count: 130)]
     let indicator: FunctionIndicator = keyLength == 0 ? .sequenceHash : .sequenceMAC
-    let function: SequenceFunction<RecordingHash> = {
-      var function = key.withUnsafeBytes {
-        SequenceFunction<RecordingHash>(
-          key: $0,
-          customization: customization,
-          function: indicator
-        )
-      }
-      for item in items {
-        function.append(item)
-      }
-      return function
-    }()
+    var function = key.withUnsafeBytes {
+      SequenceFunction<RecordingHash>(key: $0, customization: customization, function: indicator)
+    }
+    for item in items {
+      function.append(item)
+    }
     let blockSize = SHA256.blockByteCount
 
-    let expectedInner =
-      deriveBlock(key, tweak: 0x55)
-      + SequenceHashSpec.innerHeader(
-        blockSize: blockSize,
-        function: indicator,
-        keyLength: UInt64(keyLength)
-      )
-      + items.flatMap { $0 + SequenceHashSpec.encodeLSBF(UInt64($0.count)) }
+    var expectedInner = deriveBlock(key, tweak: 0x55)
+    expectedInner += SequenceHashSpec.innerHeader(
+      blockSize: blockSize,
+      function: indicator,
+      keyLength: UInt64(keyLength)
+    )
+    for item in items {
+      expectedInner += item + SequenceHashSpec.encodeLSBF(UInt64(item.count))
+    }
     let expectedOuter =
       deriveBlock(key, tweak: 0xaa)
       + SequenceHashSpec.outerHeader(

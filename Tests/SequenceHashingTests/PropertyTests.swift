@@ -3,18 +3,20 @@ import Testing
 
 @testable import SequenceHashing
 
-/// `bytes` split at random points into regions, empty regions included; every empty region
-/// is followed by a non-empty one until the bytes run out.
-private func nextRegions(of bytes: [UInt8], using generator: inout SeededGenerator) -> [[UInt8]] {
-  var regions: [[UInt8]] = []
-  var start = 0
-  while start < bytes.count || regions.isEmpty {
-    let lowest = regions.last?.isEmpty == true ? start + 1 : start
-    let end = generator.nextInt(in: lowest...bytes.count)
-    regions.append(Array(bytes[start..<end]))
-    start = end
+extension SeededGenerator {
+  /// `bytes` split at random points into regions, empty regions included; every empty
+  /// region is followed by a non-empty one until the bytes run out.
+  fileprivate mutating func nextRegions(of bytes: [UInt8]) -> [[UInt8]] {
+    var regions: [[UInt8]] = []
+    var start = 0
+    while start < bytes.count || regions.isEmpty {
+      let lowest = regions.last?.isEmpty == true ? start + 1 : start
+      let end = nextInt(in: lowest...bytes.count)
+      regions.append(Array(bytes[start..<end]))
+      start = end
+    }
+    return regions
   }
-  return regions
 }
 
 struct PropertyTests {
@@ -52,11 +54,11 @@ struct PropertyTests {
     let customization = generator.nextBytes(lengthIn: 0...130)
 
     let splitItems = items.map {
-      SplitRegionsData(elements: $0[...], regions: nextRegions(of: $0, using: &generator))
+      SplitRegionsData(elements: $0[...], regions: generator.nextRegions(of: $0))
     }
     let splitCustomization = SplitRegionsData(
       elements: customization[...],
-      regions: nextRegions(of: customization, using: &generator)
+      regions: generator.nextRegions(of: customization)
     )
     #expect(
       SequenceHash<SHA256>.hash(splitItems, customization: splitCustomization)
@@ -185,10 +187,9 @@ struct PropertyTests {
     #expect(Set(digests).count == sequences.count)
   }
 
-  /// SequenceHash and SequenceMAC outputs depend on the customization: an empty one, 00,
-  /// 00000000 and 01020304 give pairwise different outputs for the same items (and key).
-  /// The zero customizations derive the same S' block as the empty one, so only len(S) in
-  /// HeaderO tells them apart (spec "Worked Examples > SequenceMAC": "Note that `S` is NOT
+  /// SequenceHash and SequenceMAC outputs depend on the customization. The zero
+  /// customizations derive the same S' block as the empty one, so only len(S) in HeaderO
+  /// tells them apart (spec "Worked Examples > SequenceMAC": "Note that `S` is NOT
   /// an empty customizer; it is a bytestring of length 4"); 01020304 has the length of
   /// 00000000, so its content alone must matter.
   @Test

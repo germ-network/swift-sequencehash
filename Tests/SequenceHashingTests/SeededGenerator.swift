@@ -10,10 +10,10 @@ struct SeededGenerator {
   /// The fixed seeds every seeded property test runs.
   static let seeds: [UInt64] = Array(0..<24)
 
-  /// Lengths at and around SHA-256 block multiples, where padding and Derive change shape.
+  /// Lengths at and around SHA-256 block multiples.
   private static let boundaryLengths = [0, 1, 63, 64, 65, 127, 128, 129]
 
-  mutating func next() -> UInt64 {
+  private mutating func next() -> UInt64 {
     state &+= 0x9e37_79b9_7f4a_7c15
     var mixed = state
     mixed = (mixed ^ (mixed >> 30)) &* 0xbf58_476d_1ce4_e5b9
@@ -21,7 +21,6 @@ struct SeededGenerator {
     return mixed ^ (mixed >> 31)
   }
 
-  /// A value in `range`, uniform up to a negligible modulo bias.
   mutating func nextInt(in range: ClosedRange<Int>) -> Int {
     range.lowerBound + Int(next() % UInt64(range.count))
   }
