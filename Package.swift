@@ -20,7 +20,11 @@ let package = Package(
   targets: [
     .target(
       name: "SequenceHashing",
-      dependencies: [.product(name: "Crypto", package: "swift-crypto")]
+      dependencies: [.product(name: "Crypto", package: "swift-crypto")],
+      swiftSettings: [
+        .strictMemorySafety(),
+        .treatWarning("StrictMemorySafety", as: .error),
+      ]
     ),
     .testTarget(
       name: "SequenceHashingTests",

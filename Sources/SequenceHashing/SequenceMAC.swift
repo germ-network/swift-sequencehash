@@ -53,8 +53,8 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
     guard key.bitCount >= 256 else {
       throw .keyTooShort
     }
-    function = key.withUnsafeBytes {
-      SequenceFunction(key: $0, customization: customization, function: .sequenceMAC)
+    function = unsafe key.withUnsafeBytes {
+      unsafe SequenceFunction(key: $0, customization: customization, function: .sequenceMAC)
     }
   }
 
@@ -84,7 +84,7 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
   /// Returns `false` unless `code` is exactly the hash's output length; compares in
   /// constant time.
   public func isValidAuthenticationCode(_ code: some ContiguousBytes) -> Bool {
-    code.withUnsafeBytes { $0.count == H.Digest.byteCount && finalize() == $0 }
+    unsafe code.withUnsafeBytes { unsafe $0.count == H.Digest.byteCount && finalize() == $0 }
   }
 
   /// Returns the authentication code of `items`, each element one item, keyed by `key` and

@@ -88,6 +88,15 @@ jobs:
           fi
           printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
+      # The library target must reject an unsafe use that is not marked `unsafe`.
+      - run: |
+          printf '\nfunc planted(_ p: UnsafeRawBufferPointer) -> UInt8 { p[0] }\n' \
+            >> Sources/SequenceHashing/Encoding.swift
+          if out=$(swift build --target SequenceHashing 2>&1); then
+            echo "an unmarked unsafe use was accepted" >&2
+            exit 1
+          fi
+          printf '%s\n' "$out" | grep -Eq "Encoding\.swift:[0-9]+:[0-9]+: error: .*not marked with 'unsafe'"
 
   lint:
     runs-on: ubuntu-latest

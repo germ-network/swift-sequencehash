@@ -13,12 +13,12 @@ import Crypto
 enum SequenceHashSpec {
   /// `EncodeMSBF`: 16 bytes, most significant first, zero-padded on the left.
   static func encodeMSBF(_ value: UInt64) -> [UInt8] {
-    [UInt8](repeating: 0, count: 8) + withUnsafeBytes(of: value.bigEndian) { Array($0) }
+    [UInt8](repeating: 0, count: 8) + withUnsafeBytes(of: value.bigEndian) { unsafe Array($0) }
   }
 
   /// `EncodeLSBF`: 16 bytes, least significant first, zero-padded on the right.
   static func encodeLSBF(_ value: UInt64) -> [UInt8] {
-    withUnsafeBytes(of: value.littleEndian) { Array($0) } + [UInt8](repeating: 0, count: 8)
+    withUnsafeBytes(of: value.littleEndian) { unsafe Array($0) } + [UInt8](repeating: 0, count: 8)
   }
 
   /// `Pad`: zero-pads on the right to the smallest positive multiple of `blockSize`;
@@ -48,19 +48,19 @@ enum SequenceHashSpec {
     let blockByteCount = H.blockByteCount
 
     func absorb(_ source: UnsafeRawBufferPointer) {
-      let tweakedFirst = (source.first ?? 0) ^ tweak
-      withUnsafeBytes(of: tweakedFirst) { hasher.update(bufferPointer: $0) }
-      hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: source.dropFirst()))
+      let tweakedFirst = unsafe (source.first ?? 0) ^ tweak
+      withUnsafeBytes(of: tweakedFirst) { unsafe hasher.update(bufferPointer: $0) }
+      unsafe hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: source.dropFirst()))
       hasher.update(data: [UInt8](repeating: 0, count: blockByteCount - max(source.count, 1)))
     }
 
     if input.count <= blockByteCount {
-      absorb(input)
+      unsafe absorb(input)
     } else {
       var digestHasher = H()
-      digestHasher.update(bufferPointer: input)
+      unsafe digestHasher.update(bufferPointer: input)
       let digest = digestHasher.finalize()
-      digest.withUnsafeBytes { absorb($0) }
+      unsafe digest.withUnsafeBytes { unsafe absorb($0) }
     }
   }
 
