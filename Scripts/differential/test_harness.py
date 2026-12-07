@@ -6,7 +6,10 @@ Run: python3 -I -B Scripts/differential/test_harness.py [-v]
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import subprocess
 import sys
 import unittest
 
@@ -19,18 +22,45 @@ import generate_cases  # noqa: E402,F401
 SMOKE_COUNT = 2_000
 
 
+def _serialize_cases(seed: int, count: int) -> bytes:
+    lines = [
+        json.dumps(case, separators=(",", ":"))
+        for case in generate_cases.generate(seed, count)
+    ]
+    return ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
+
+
 class GeneratorDeterminismTests(unittest.TestCase):
+    SEED1_FIRST_100_SHA256 = (
+        "d67cd098c81eaacea9ab38e5bd24551ecaa72f8ae6c93c032c4e486de6ffbc52"
+    )
+
     def test_same_seed_yields_identical_cases(self):
         """Two runs with one seed produce byte-identical JSON lines."""
-        self.fail("not implemented")
+        first = _serialize_cases(1, 50)
+        second = _serialize_cases(1, 50)
+        self.assertEqual(first, second)
+        self.assertGreater(len(first), 0)
+        self.assertEqual(len(list(generate_cases.generate(0, 1))), 1)
+        self.assertEqual(len(list(generate_cases.generate((1 << 128) - 1, 1))), 1)
+        for bad_seed in (-1, 1 << 128):
+            with self.assertRaises(ValueError):
+                generate_cases.generate(bad_seed, 1)
 
     def test_different_seeds_yield_different_cases(self):
         """Seeds 1 and 2 produce different case streams."""
-        self.fail("not implemented")
+        self.assertNotEqual(_serialize_cases(1, 50), _serialize_cases(2, 50))
 
     def test_known_seed_digest_is_stable(self):
         """SHA-256 of the first 100 cases for seed 1 equals a recorded value, so generator changes are visible."""
-        self.fail("not implemented")
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generate_cases.py")
+        proc = subprocess.run(
+            [sys.executable, "-I", "-B", script, "--seed", "1", "--count", "100"],
+            check=True,
+            capture_output=True,
+        )
+        digest = hashlib.sha256(proc.stdout).hexdigest()
+        self.assertEqual(digest, self.SEED1_FIRST_100_SHA256)
 
 
 class GeneratorCoverageTests(unittest.TestCase):
