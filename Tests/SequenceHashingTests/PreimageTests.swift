@@ -47,7 +47,8 @@ struct PreimageTests {
   }
 
   /// For SequenceMAC, the inner and outer hashers absorb exactly the spec formula with
-  /// K_I = Derive(K, H, 0x55) and K_O = Derive(K, H, 0xaa), each key block once.
+  /// K_I = Derive(K, H, 0x55) and K_O = Derive(K, H, 0xaa), each key block once, for
+  /// 32-, 64- and 65-byte keys.
   @Test(.disabled("not implemented"))
   func macStreamsMatchSpecFormula() {
     let key = [UInt8](repeating: 0x11, count: 32)

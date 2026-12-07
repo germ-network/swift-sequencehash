@@ -71,6 +71,10 @@ Give each distinct use its own customization string. The API has no default; pas
 
 `SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`, a protocol that outside code cannot usefully conform to: a conformance needs a support value only this package can create, and a faked one traps when a hash or MAC is created. Only the SHA-256 conformance in this package can be used. The seal is enforced by the compiler only. Unsafe code, or a `@testable import` of a debug build, can bypass it; do not rely on it as a runtime guarantee.
 
+## Key material
+
+The spec says implementations SHOULD zeroize `K`, `K_I` and `K_O`. The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviation: for a key longer than the hash's block size (64 bytes for SHA-256), the spec hashes the key first, and that digest is held briefly and not zeroized. A 32-byte key, as in the example above, avoids this.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

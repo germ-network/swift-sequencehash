@@ -50,17 +50,17 @@ struct EncodingTests {
     Issue.record("not implemented")
   }
 
-  /// Derive matches the spec's three SHA-256 examples, including hash-then-pad for a
-  /// 65-byte input.
+  /// The bytes absorbed for Derive match the spec's three SHA-256 examples (empty, 64-byte
+  /// with no padding, 65-byte hashed then padded) and an empty input with a non-zero tweak;
+  /// each absorbs exactly one block.
   @Test(.disabled("not implemented"))
   func deriveMatchesSpecExamples() {
     let input = [UInt8](repeating: 0x57, count: 65)
-    var block = [UInt8](repeating: 0, count: SHA256.blockByteCount)
-    input.withUnsafeBytes { input in
-      block.withUnsafeMutableBytes { block in
-        SequenceHashSpec.derive(input, tweak: 0x5a, using: SHA256.self, into: block)
-      }
+    var hasher = RecordingHash()
+    input.withUnsafeBytes {
+      SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: 0x5a, into: &hasher)
     }
+    _ = hasher.absorbed
     Issue.record("not implemented")
   }
 

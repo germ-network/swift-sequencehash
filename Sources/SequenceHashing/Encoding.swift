@@ -23,21 +23,22 @@ enum SequenceHashSpec {
 
   /// `Pad`: zero-pads on the right to the smallest positive multiple of `blockSize`;
   /// the empty string pads to one full block. Used for public data only (headers); key
-  /// material goes through `derive(_:tweak:using:into:)`.
+  /// material goes through `absorbDerivedBlock(from:tweak:into:)`.
   static func pad(_ bytes: [UInt8], toMultipleOf blockSize: Int) -> [UInt8] {
     fatalError("not implemented")
   }
 
-  /// `Derive`: writes `input` (or `H(input)` if longer than a block), zero-padded to one
-  /// block, into `block`, then XORs its first byte with `tweak`.
+  /// `Derive`: absorbs `Derive(input, H, tweak)`, exactly one block, into `hasher`.
   ///
-  /// Writes into a caller-owned buffer so key-derived blocks never live in an `Array` that
-  /// cannot be zeroized. `block.count` must equal `H.blockByteCount`.
-  static func derive<H: HashFunction>(
-    _ input: UnsafeRawBufferPointer,
+  /// The block is absorbed in pieces (the tweaked first byte, the rest of `input` or of
+  /// `H(input)`, then the zero padding) so no block-sized copy of `input` is made; wiping
+  /// the hasher's own buffer is left to the Crypto implementation. For an input longer
+  /// than a block, the `H(input)` digest is held briefly and not zeroized. An empty input
+  /// still absorbs the tweak byte, and a block-length input gets no padding.
+  static func absorbDerivedBlock<H: HashFunction>(
+    from input: UnsafeRawBufferPointer,
     tweak: UInt8,
-    using _: H.Type,
-    into block: UnsafeMutableRawBufferPointer
+    into hasher: inout H
   ) {
     fatalError("not implemented")
   }

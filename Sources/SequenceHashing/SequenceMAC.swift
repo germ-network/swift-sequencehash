@@ -17,6 +17,11 @@ import Crypto
 /// The value stores no key bytes, only hasher states derived from the key. Those states,
 /// and copies of this value, are key-equivalent and are not zeroized.
 ///
+/// The spec says implementations SHOULD zeroize `K`, `K_I` and `K_O`. `K` stays in the
+/// caller's `SymmetricKey`, and `K_I` and `K_O` are fed to the hasher without being copied
+/// into a block. Deviation: for a key longer than the hash's block size (64 bytes for
+/// SHA-256), the spec hashes the key first, and that digest is held briefly and not zeroized.
+///
 /// ```swift
 /// import Crypto  // SHA256 and SymmetricKey come from swift-crypto (CryptoKit on Apple platforms)
 /// import Foundation

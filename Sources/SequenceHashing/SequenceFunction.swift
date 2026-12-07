@@ -29,8 +29,9 @@ struct SequenceFunction<H: HashFunction>: Sendable {
   /// of this call; SequenceHash passes an empty buffer.
   ///
   /// Callers guarantee the spec's pairing: an empty key with `.sequenceHash`, a key of at
-  /// least 32 bytes with `.sequenceMAC`. `K_I` and `K_O` are built in a scratch block owned
-  /// by this initializer and cleared with `secureZero(_:)` before it returns. The customization
+  /// least 32 bytes with `.sequenceMAC`. `K_I` and `K_O` are absorbed straight from `key`
+  /// with `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)`, so no block-sized copy of
+  /// the key is made (a key longer than a block leaves an un-zeroized `H(K)`). The customization
   /// is copied once, so `len(S)` and `S'` come from the same bytes.
   init(key: UnsafeRawBufferPointer, customization: some DataProtocol, function: FunctionIndicator) {
     fatalError("not implemented")
