@@ -25,7 +25,12 @@ enum SequenceHashSpec {
   /// the empty string pads to one full block. Used for public data only (headers); key
   /// material goes through `absorbDerivedBlock(from:tweak:into:)`.
   static func pad(_ bytes: [UInt8], toMultipleOf blockSize: Int) -> [UInt8] {
-    fatalError("not implemented")
+    precondition(blockSize > 0, "blockSize must be positive")
+    let remainder = bytes.count % blockSize
+    if !bytes.isEmpty && remainder == 0 {
+      return bytes
+    }
+    return bytes + [UInt8](repeating: 0, count: blockSize - remainder)
   }
 
   /// `Derive`: absorbs `Derive(input, H, tweak)`, exactly one block, into `hasher`.

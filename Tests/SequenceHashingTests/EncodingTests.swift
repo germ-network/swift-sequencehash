@@ -52,10 +52,32 @@ struct EncodingTests {
 
   /// Pad matches the spec's examples for '', 'JJJ', 64 x 'W' and 65 x 'W'; the empty string
   /// pads to one full zero block.
-  @Test(.disabled("not implemented"))
+  @Test
   func padMatchesSpecExamples() {
-    _ = SequenceHashSpec.pad([], toMultipleOf: SHA256.blockByteCount)
-    Issue.record("not implemented")
+    #expect(
+      SequenceHashSpec.pad([], toMultipleOf: SHA256.blockByteCount)
+        == TestHex.bytes(
+          "0000000000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.pad(Array("JJJ".utf8), toMultipleOf: SHA256.blockByteCount)
+        == TestHex.bytes(
+          "4a4a4a0000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
+    #expect(
+      SequenceHashSpec.pad(
+        [UInt8](repeating: 0x57, count: 64), toMultipleOf: SHA256.blockByteCount)
+        == TestHex.bytes(
+          "5757575757575757575757575757575757575757575757575757575757575757"
+            + "5757575757575757575757575757575757575757575757575757575757575757"))
+    #expect(
+      SequenceHashSpec.pad(
+        [UInt8](repeating: 0x57, count: 65), toMultipleOf: SHA256.blockByteCount)
+        == TestHex.bytes(
+          "5757575757575757575757575757575757575757575757575757575757575757"
+            + "5757575757575757575757575757575757575757575757575757575757575757"
+            + "5700000000000000000000000000000000000000000000000000000000000000"
+            + "0000000000000000000000000000000000000000000000000000000000000000"))
   }
 
   /// An appended item is absorbed as Encode(item): the spec's examples for '', 'AAA' and
