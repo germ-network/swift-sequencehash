@@ -144,6 +144,8 @@ plant_replacing "$src/Encoding.swift" 'remainder == 0' 'xremainder == 0'
 expect_violation allowed-text-as-suffix byte-equality
 plant_replacing "$src/Encoding.swift" 'remainder == 0' 'remainder == 0x10'
 expect_violation allowed-text-as-prefix byte-equality
+plant_replacing "$src/Encoding.swift" 'remainder == 0' 'self.remainder == 0'
+expect_violation allowed-text-as-member byte-equality
 
 # Force unwraps, through swift-format.
 plant "$src/Encoding.swift" 'func plantedFirst(_ a: [UInt8]) -> UInt8 { a.first! }'
@@ -228,6 +230,28 @@ plant_replacing Package.swift \
   '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
     .package (path: "../other")'
 expect_violation spaced-path-dependency manifest-dependency
+plant_replacing Package.swift \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"), .package(path: "../other")'
+expect_violation two-dependencies-one-line manifest-dependency
+plant_replacing Package.swift \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")'
+expect_violation duplicate-dependency manifest-dependency
+plant Package.swift 'let plantedCapability = Target.PluginCapability.buildTool()'
+expect_violation plugin-capitalized manifest-plugin
+plant_replacing Package.swift \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
+  '.package(path: "../other"),  // "https://github.com/apple/swift-crypto.git",'
+expect_violation url-in-trailing-comment manifest-dependency
+plant Package.swift 'let plantedAlias = package'
+expect_violation package-alias manifest-mutation
+plant Package.swift 'let `package` = 1'
+expect_violation package-backticks manifest-mutation
+plant_replacing Package.swift '.strictMemorySafety(),' '.strictMemorySafety(),
+        .unsafeFlags(["-Ounchecked"]),'
+expect_violation unsafe-flags unsafe-api
 plant_replacing Package.swift '.testTarget(' '.plugin(name: "Planted", capability: .buildTool()),
     .testTarget('
 expect_violation plugin-target manifest-plugin
@@ -254,6 +278,14 @@ func plantedCaller() {
 expect_pass inout-ampersand
 plant "$src/Encoding.swift" 'func plantedNot(_ b: Bool) -> Bool { !b }'
 expect_pass prefix-not
+
+# Bad usage exits 2.
+status=0
+"$rules" "$work/missing" >/dev/null 2>&1 || status=$?
+if [ "$status" -ne 2 ]; then fail missing-root "exit $status, expected 2"; else echo "ok   missing-root"; fi
+status=0
+"$rules" "$pkg" "$pkg" >/dev/null 2>&1 || status=$?
+if [ "$status" -ne 2 ]; then fail extra-argument "exit $status, expected 2"; else echo "ok   extra-argument"; fi
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures source-rules check(s) failed" >&2

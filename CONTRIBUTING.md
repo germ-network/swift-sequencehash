@@ -3,7 +3,7 @@
 Thanks for helping. Please read these rules before opening a pull request.
 
 - **Formatting:** `swift format lint --strict -r -p Package.swift Sources Tests` must pass.
-- **Arithmetic and unwraps:** no wrapping arithmetic (`&+`, `&-`, `&*`) and no force-unwraps in `Sources/`. Overflow and absence must trap or be handled explicitly.
+- **Source rules:** `Scripts/source-rules.sh` rejects wrapping arithmetic, unreviewed byte comparisons, unsafe APIs beyond `withUnsafeBytes` and `UnsafeRawBufferPointer`, and manifest changes (a second dependency, plugins, mutation of the package value). swift-format rejects force unwraps and `try!`; the library builds with strict memory safety, so every unsafe use carries an `unsafe` marker. A new byte comparison goes through the constant-time `==` on a digest, and any other needs a reviewed entry in the script. The script scans line by line: it rejects block comments, multi-line and raw strings, regex literals and carriage returns, and rule text in a trailing comment or string counts as a violation. Overflow and absence must trap or be handled explicitly.
 - **Test vectors:** run `Scripts/fetch-cctv.sh .build/cctv` to include the C2SP CCTV vectors in `swift test`; without `.build/cctv` those tests skip locally. Under `CI=true` they fail instead of skipping, so every CI job that runs `swift test` runs the script first. `rm -rf .build` removes the vectors.
 - **Dependencies:** no new dependencies and no build plugins.
 - **Spec citations:** a comment, test or document that claims what the spec says must match the text at the pinned commit given in the README; quote it or name its section heading.
