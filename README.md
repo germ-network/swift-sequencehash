@@ -1,0 +1,80 @@
+# swift-sequencehash
+
+A Swift implementation of [SequenceHash](https://github.com/C2SP/C2SP/blob/3bc97b2329fee167f7ff39efbbbc316c84876105/sequencehash.md), an unambiguous hash of a sequence of byte strings, and its keyed variant SequenceMAC. Item boundaries are part of the hashed input, so `["ab"]`, `["a", "b"]`, `[]` and `[""]` all produce different digests, and this API requires a customization string for domain separation.
+
+## Status
+
+Version 0.x: the API may still change, and the package has **not been independently audited**. Only SequenceHash and SequenceMAC over SHA-256 are supported.
+
+**The implementation has not landed yet:** this version defines the API, and every entry point currently traps. No release is tagged.
+
+Specification pins:
+
+- Spec: `C2SP/C2SP` `sequencehash.md` @ `3bc97b2329fee167f7ff39efbbbc316c84876105` (v1.0.0)
+- Test vectors: `C2SP/CCTV` @ `50a8ecf2a220f4c8bdc4f085789b8e85c26829e7`
+
+## Installation
+
+Once 0.1.0 is tagged, add the package, swift-crypto and the `SequenceHashing` product to your manifest:
+
+```swift
+dependencies: [
+  .package(url: "https://github.com/germ-network/swift-sequencehash.git", from: "0.1.0"),
+  .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.0"),
+],
+targets: [
+  .target(
+    name: "YourTarget",
+    dependencies: [
+      .product(name: "SequenceHashing", package: "swift-sequencehash"),
+      .product(name: "Crypto", package: "swift-crypto"),
+    ]
+  )
+]
+```
+
+`SHA256` comes from [swift-crypto](https://github.com/apple/swift-crypto) (CryptoKit on Apple platforms), so your target depends on swift-crypto directly. This package requires swift-crypto 5.x.
+
+Minimum platforms: macOS 10.15, iOS 13.2, watchOS 6.1, tvOS 13.2, Mac Catalyst 13.2. Swift 6.2 or later.
+
+## Usage
+
+```swift
+import Crypto  // SHA256: swift-crypto, or CryptoKit on Apple platforms
+import Foundation
+import SequenceHashing
+
+let context = Data("com.example.receipt.v1".utf8)
+
+// One shot
+let digest = SequenceHash<SHA256>.hash([header, body], customization: context)
+
+// Incremental
+var hash = SequenceHash<SHA256>(customization: context)
+hash.appendItem(header)
+hash.appendItem(body)
+let sameDigest = hash.finalize()
+
+// Keyed: the key must be at least 32 bytes
+let key = SymmetricKey(size: .bits256)
+var mac = try SequenceMAC<SHA256>(key: key, customization: context)
+mac.appendItem(header)
+mac.appendItem(body)
+let code = mac.finalize()
+// Receiver: rebuild `mac` over the received items, then verify.
+if !mac.isValidAuthenticationCode(received) { /* reject */ }
+```
+
+Give each distinct use its own customization string. The API has no default; pass an empty one explicitly if you mean it.
+
+## The supported hash set is sealed at compile time only
+
+`SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`, a protocol that outside code cannot usefully conform to: a conformance needs a support value only this package can create, and a faked one traps when a hash or MAC is created. Only the SHA-256 conformance in this package can be used. The seal is enforced by the compiler only. Unsafe code, or a `@testable import` of a debug build, can bypass it; do not rely on it as a runtime guarantee.
+
+## Key material
+
+The spec says implementations SHOULD zeroize `K`, `K_I` and `K_O`. The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviation: for a key longer than the hash's block size (64 bytes for SHA-256), the spec hashes the key first, and that digest is held briefly and not zeroized. A 32-byte key, as in the example above, avoids this.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
