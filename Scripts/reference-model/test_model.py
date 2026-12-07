@@ -28,31 +28,105 @@ class SpecInlineExamples(unittest.TestCase):
 
     def test_encode_msbf_examples(self):
         """EncodeMSBF matches each spec example, including values >= 2^64."""
-        self.fail("not implemented")
+        self.assertEqual(
+            model.encode_msbf(0).hex(),
+            "00000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode_msbf(1).hex(),
+            "00000000000000000000000000000001",
+        )
+        self.assertEqual(
+            model.encode_msbf(170141183460469231731687303715884105728).hex(),
+            "80000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode_msbf(82056233853955569762636142348112307994).hex(),
+            "3dbb74aeac45747d1c1a44915219271a",
+        )
 
     def test_encode_msbf_rejects_negative_and_too_large(self):
         """EncodeMSBF rejects -1 and 2^128, as the spec's ERROR examples require."""
-        self.fail("not implemented")
+        with self.assertRaises(ValueError):
+            model.encode_msbf(-1)
+        with self.assertRaises(ValueError):
+            model.encode_msbf(340282366920938463463374607431768211456)
 
     def test_encode_lsbf_examples(self):
         """EncodeLSBF matches each spec example, including values >= 2^64."""
-        self.fail("not implemented")
+        self.assertEqual(
+            model.encode_lsbf(0).hex(),
+            "00000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode_lsbf(1).hex(),
+            "01000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode_lsbf(170141183460469231731687303715884105728).hex(),
+            "00000000000000000000000000000080",
+        )
+        self.assertEqual(
+            model.encode_lsbf(82056233853955569762636142348112307994).hex(),
+            "1a27195291441a1c7d7445acae74bb3d",
+        )
 
     def test_encode_lsbf_rejects_negative_and_too_large(self):
         """EncodeLSBF rejects -1 and 2^128, as the spec's ERROR examples require."""
-        self.fail("not implemented")
+        with self.assertRaises(ValueError):
+            model.encode_lsbf(-1)
+        with self.assertRaises(ValueError):
+            model.encode_lsbf(340282366920938463463374607431768211456)
 
     def test_pad_examples(self):
         """Pad matches the spec for '', 'JJJ', 64 x 'W' and 65 x 'W' at b = 64."""
-        self.fail("not implemented")
+        self.assertEqual(
+            model.pad(b"", 64).hex(),
+            "00" * 64,
+        )
+        self.assertEqual(
+            model.pad(b"JJJ", 64).hex(),
+            "4a4a4a" + "00" * 61,
+        )
+        self.assertEqual(
+            model.pad(b"W" * 64, 64).hex(),
+            "57" * 64,
+        )
+        self.assertEqual(
+            model.pad(b"W" * 65, 64).hex(),
+            "57" * 65 + "00" * 63,
+        )
 
     def test_encode_examples(self):
         """Encode matches the spec for '', 'AAA' and 'SEQUENCEHASH'."""
-        self.fail("not implemented")
+        self.assertEqual(
+            model.encode(b"").hex(),
+            "00000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode(b"AAA").hex(),
+            "41414103000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode(b"SEQUENCEHASH").hex(),
+            "53455155454e4345484153480c000000000000000000000000000000",
+        )
 
     def test_derive_examples(self):
         """Derive matches all three spec examples, including hash-then-pad."""
-        self.fail("not implemented")
+        self.assertEqual(
+            model.derive(b"", 0x00).hex(),
+            "00" * 64,
+        )
+        self.assertEqual(
+            model.derive(b"W" * 64, 0xFF).hex(),
+            "a8" + "57" * 63,
+        )
+        self.assertEqual(
+            model.derive(b"W" * 65, 0x5A).hex(),
+            "f26baffba4cd6018bebed0b8ed10bbe3ea892a8dfb03b992d2e270b3eb9faa8a"
+            + "00" * 32,
+        )
 
 
 class SpecWorkedExamples(unittest.TestCase):
@@ -60,21 +134,137 @@ class SpecWorkedExamples(unittest.TestCase):
 
     def test_sequence_hash_worked_example(self):
         """Encode(I_j), EncodeMSBF lines, K_I, K_O, S', headers, inner hash and output match."""
-        self.fail("not implemented")
+        k = b""
+        s = b""
+        items = [b"", b"\x01", b"\x02\x02", b"\x03\x03\x03"]
+
+        self.assertEqual(model.encode_msbf(len(k)).hex(), "00000000000000000000000000000000")
+        self.assertEqual(model.encode_msbf(len(s)).hex(), "00000000000000000000000000000000")
+        self.assertEqual(model.encode_msbf(model.F_SEQHSH).hex(), "00000000000000000000000000000002")
+        self.assertEqual(model.encode_msbf(model.L).hex(), "00000000000000000000000000000020")
+        self.assertEqual(model.encode_msbf(len(items)).hex(), "00000000000000000000000000000004")
+
+        self.assertEqual(model.encode(items[0]).hex(), "00000000000000000000000000000000")
+        self.assertEqual(model.encode(items[1]).hex(), "0101000000000000000000000000000000")
+        self.assertEqual(model.encode(items[2]).hex(), "020202000000000000000000000000000000")
+        self.assertEqual(model.encode(items[3]).hex(), "03030303000000000000000000000000000000")
+
+        trace = model.sequence_function(k, s, model.F_SEQHSH, items)
+        self.assertEqual(trace.k_i.hex(), "55" + "00" * 63)
+        self.assertEqual(trace.k_o.hex(), "aa" + "00" * 63)
+        self.assertEqual(trace.s_prime.hex(), "00" * 64)
+        self.assertEqual(
+            trace.inner_header.hex(),
+            "5345514853485f4900000000000000000000000000000002"
+            "00000000000000000000000000000000" + "00" * 24,
+        )
+        self.assertEqual(
+            trace.outer_header.hex(),
+            "5345514853485f4f00000000000000000000000000000002"
+            "00000000000000000000000000000000"
+            "00000000000000000000000000000000" + "00" * 8,
+        )
+        self.assertEqual(
+            trace.inner_hash.hex(),
+            "5af952c4c997d8339b92dd870ce384a75f07fdf3fa65af70f5755fab12b634c6",
+        )
+        self.assertEqual(
+            trace.output.hex(),
+            "fe550c163f7ce3e8f636ca8770333c4ce33a1d8424b4f383036d424929111144",
+        )
+        self.assertEqual(model.sequence_hash(s, items), trace.output)
 
     def test_sequence_mac_worked_example(self):
         """Encode(I_j), EncodeMSBF lines, K_I, K_O, S', headers, inner hash and output match."""
-        self.fail("not implemented")
+        k = bytes.fromhex(
+            "27ece6764c77eb17e28a4031878198f37ce95207205fba8671390c8d7449dc91"
+        )
+        s = bytes.fromhex("00000000")
+        items = [
+            bytes.fromhex("74aee83f30db3fd88d6e31ad41710cb8d9a5dd01aad1d1"),
+            bytes.fromhex(
+                "f1ed6e58d442903e34571544a8af4f49e86790417916f538746911edbbd34fb9"
+            ),
+            bytes.fromhex("bd121635c5c732"),
+        ]
+
+        self.assertEqual(model.encode_msbf(len(k)).hex(), "00000000000000000000000000000020")
+        self.assertEqual(model.encode_msbf(len(s)).hex(), "00000000000000000000000000000004")
+        self.assertEqual(model.encode_msbf(model.F_SEQMAC).hex(), "00000000000000000000000000000001")
+        self.assertEqual(model.encode_msbf(model.L).hex(), "00000000000000000000000000000020")
+        self.assertEqual(model.encode_msbf(len(items)).hex(), "00000000000000000000000000000003")
+
+        self.assertEqual(
+            model.encode(items[0]).hex(),
+            "74aee83f30db3fd88d6e31ad41710cb8d9a5dd01aad1d117000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode(items[1]).hex(),
+            "f1ed6e58d442903e34571544a8af4f49e86790417916f538746911edbbd34fb9"
+            "20000000000000000000000000000000",
+        )
+        self.assertEqual(
+            model.encode(items[2]).hex(),
+            "bd121635c5c73207000000000000000000000000000000",
+        )
+
+        trace = model.sequence_function(k, s, model.F_SEQMAC, items)
+        self.assertEqual(
+            trace.k_i.hex(),
+            "72ece6764c77eb17e28a4031878198f37ce95207205fba8671390c8d7449dc91" + "00" * 32,
+        )
+        self.assertEqual(
+            trace.k_o.hex(),
+            "8dece6764c77eb17e28a4031878198f37ce95207205fba8671390c8d7449dc91" + "00" * 32,
+        )
+        self.assertEqual(trace.s_prime.hex(), "00" * 64)
+        self.assertEqual(
+            trace.inner_header.hex(),
+            "5345514853485f4900000000000000000000000000000001"
+            "00000000000000000000000000000020" + "00" * 24,
+        )
+        self.assertEqual(
+            trace.outer_header.hex(),
+            "5345514853485f4f00000000000000000000000000000001"
+            "00000000000000000000000000000004"
+            "00000000000000000000000000000020" + "00" * 8,
+        )
+        self.assertEqual(
+            trace.inner_hash.hex(),
+            "f0ee9b4254b026b8200639073bd393aaf83c093f70fe2949aa0c05b33a9bf46d",
+        )
+        self.assertEqual(
+            trace.output.hex(),
+            "484ad123ab6f1fea03ac9ae765a38bd34128367f408eada7ff8c21b3cd8515c3",
+        )
+        self.assertEqual(model.sequence_mac(k, s, items), trace.output)
 
     def test_four_zero_byte_customizer_differs_from_empty_only_in_header(self):
         """S = 00000000 gives the same S' as S = '' and differs only through len(S) in HeaderO."""
-        self.fail("not implemented")
+        k = bytes.fromhex(
+            "27ece6764c77eb17e28a4031878198f37ce95207205fba8671390c8d7449dc91"
+        )
+        items = [b"alpha", b"beta"]
+        t_zero = model.sequence_function(k, b"\x00\x00\x00\x00", model.F_SEQMAC, items)
+        t_empty = model.sequence_function(k, b"", model.F_SEQMAC, items)
+        self.assertEqual(t_zero.s_prime, t_empty.s_prime)
+        self.assertEqual(t_zero.k_i, t_empty.k_i)
+        self.assertEqual(t_zero.k_o, t_empty.k_o)
+        self.assertEqual(t_zero.inner_header, t_empty.inner_header)
+        self.assertEqual(t_zero.inner_hash, t_empty.inner_hash)
+        self.assertNotEqual(t_zero.outer_header, t_empty.outer_header)
+        self.assertNotEqual(t_zero.output, t_empty.output)
 
 
 class SequenceMACKeyLength(unittest.TestCase):
     def test_mac_rejects_keys_shorter_than_32_bytes(self):
         """sequence_mac raises KeyTooShortError for every key length 0 to 31 and accepts 32."""
-        self.fail("not implemented")
+        for key_len in range(32):
+            with self.subTest(key_len=key_len):
+                with self.assertRaises(model.KeyTooShortError):
+                    model.sequence_mac(b"\x11" * key_len, b"", [b"item"])
+        out = model.sequence_mac(b"\x11" * 32, b"", [b"item"])
+        self.assertEqual(len(out), 32)
 
 
 class SpecQuotes(unittest.TestCase):
