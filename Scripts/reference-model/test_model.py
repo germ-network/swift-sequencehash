@@ -10,7 +10,9 @@ Both inputs are required; a missing input fails, never skips.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
+import re
 import sys
 import unittest
 
@@ -267,23 +269,105 @@ class SequenceMACKeyLength(unittest.TestCase):
         self.assertEqual(len(out), 32)
 
 
+def _parse_spec_comments():
+    comments = []
+    with open(model.__file__, encoding="utf-8") as fh:
+        for lineno, line in enumerate(fh, 1):
+            stripped = line.lstrip()
+            if stripped.startswith("# spec"):
+                comments.append((lineno, stripped.rstrip("\r\n")))
+    return comments
+
+
+def _parse_spec_sections(spec_path: str) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    stack: list[tuple[int, str, list[str]]] = []
+    in_fence = False
+    with open(spec_path, encoding="utf-8") as fh:
+        for raw_line in fh:
+            line = raw_line.rstrip("\r\n")
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+            elif not in_fence:
+                m = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
+                if m:
+                    level = len(m.group(1))
+                    heading = m.group(2).replace("`", "").strip()
+                    while stack and stack[-1][0] >= level:
+                        _, prev_heading, prev_lines = stack.pop()
+                        sections.setdefault(prev_heading, []).append(
+                            " ".join(" ".join(prev_lines).split())
+                        )
+                    stack.append((level, heading, []))
+                    continue
+            for _, _, body_lines in stack:
+                body_lines.append(line)
+    while stack:
+        _, prev_heading, prev_lines = stack.pop()
+        sections.setdefault(prev_heading, []).append(
+            " ".join(" ".join(prev_lines).split())
+        )
+    return sections
+
+
 class SpecQuotes(unittest.TestCase):
+    _COMMENT_RE = re.compile(r'^# spec "([^"]+)": "(.*)"$')
+
     def test_spec_file_is_the_pinned_revision(self):
         """The --spec file's SHA-256 equals SPEC_SHA256 (sequencehash.md at the pinned commit)."""
-        self.fail("not implemented")
+        assert SPEC_PATH is not None
+        with open(SPEC_PATH, "rb") as fh:
+            digest = hashlib.sha256(fh.read()).hexdigest()
+        self.assertEqual(digest, SPEC_SHA256)
 
     def test_every_spec_comment_parses(self):
         """Every model line whose stripped text starts `# spec` has the form `# spec "<heading>": "<quote>"`."""
-        self.fail("not implemented")
+        comments = _parse_spec_comments()
+        self.assertGreater(len(comments), 0)
+        for lineno, text in comments:
+            with self.subTest(line=lineno):
+                m = self._COMMENT_RE.match(text)
+                self.assertIsNotNone(m, f"malformed # spec comment at line {lineno}: {text!r}")
+                assert m is not None
+                self.assertTrue(m.group(2).strip(), f"empty quote at line {lineno}")
 
     def test_every_spec_quote_appears_in_its_section(self):
         """Each quote occurs, whitespace-collapsed, within a section carrying the named heading."""
-        self.fail("not implemented")
+        assert SPEC_PATH is not None
+        sections = _parse_spec_sections(SPEC_PATH)
+        for lineno, text in _parse_spec_comments():
+            m = self._COMMENT_RE.match(text)
+            self.assertIsNotNone(m, f"malformed # spec comment at line {lineno}")
+            assert m is not None
+            heading, quote = m.group(1), " ".join(m.group(2).split())
+            with self.subTest(line=lineno, heading=heading):
+                self.assertIn(heading, sections, f"unknown spec heading {heading!r}")
+                self.assertTrue(
+                    any(quote in body for body in sections[heading]),
+                    f"quote at line {lineno} not found under {heading!r}: {quote!r}",
+                )
 
     def test_every_normative_section_is_quoted(self):
         """EncodeMSBF, EncodeLSBF, Pad, Encode, Derive, Function indicators, Header blocks,
         SequenceFunction, SequenceMAC and SequenceHash each have at least one quote."""
-        self.fail("not implemented")
+        required = {
+            "EncodeMSBF",
+            "EncodeLSBF",
+            "Pad",
+            "Encode",
+            "Derive",
+            "Function indicators",
+            "Header blocks",
+            "SequenceFunction",
+            "SequenceMAC",
+            "SequenceHash",
+        }
+        quoted = set()
+        for _, text in _parse_spec_comments():
+            m = self._COMMENT_RE.match(text)
+            if m:
+                quoted.add(m.group(1))
+        self.assertEqual(required - quoted, set())
 
 
 class CCTVVectors(unittest.TestCase):
