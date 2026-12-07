@@ -32,7 +32,7 @@ def _serialize_cases(seed: int, count: int) -> bytes:
 
 class GeneratorDeterminismTests(unittest.TestCase):
     SEED1_FIRST_100_SHA256 = (
-        "d67cd098c81eaacea9ab38e5bd24551ecaa72f8ae6c93c032c4e486de6ffbc52"
+        "b579f27367c103f797ea7f5846a66246c77f2a98639f5d85efe7a589e8657d2f"
     )
 
     def test_same_seed_yields_identical_cases(self):
@@ -64,27 +64,93 @@ class GeneratorDeterminismTests(unittest.TestCase):
 
 
 class GeneratorCoverageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = list(generate_cases.generate(1, SMOKE_COUNT))
+
     def test_every_boundary_value_appears_under_both_functions(self):
         """Within SMOKE_COUNT cases of seed 1, every ITEM_LENGTHS, ITEM_COUNTS and CUSTOMIZER_LENGTHS
         value occurs in both hash and MAC cases, and every KEY_LENGTHS value in MAC cases."""
-        self.fail("not implemented")
+        for fn in ("hash", "mac"):
+            fn_cases = [c for c in self.cases if c["function"] == fn]
+            item_lens = {len(item) // 2 for c in fn_cases for item in c["items"]}
+            item_counts = {len(c["items"]) for c in fn_cases}
+            cust_lens = {len(c["customizer"]) // 2 for c in fn_cases}
+            self.assertTrue(set(generate_cases.ITEM_LENGTHS) <= item_lens, f"{fn} missing item lengths")
+            self.assertTrue(set(generate_cases.ITEM_COUNTS) <= item_counts, f"{fn} missing item counts")
+            self.assertTrue(set(generate_cases.CUSTOMIZER_LENGTHS) <= cust_lens, f"{fn} missing customizer lengths")
+        mac_key_lens = {len(c["key"]) // 2 for c in self.cases if c["function"] == "mac"}
+        self.assertTrue(set(generate_cases.KEY_LENGTHS) <= mac_key_lens)
 
     def test_large_lengths_appear(self):
         """Within SMOKE_COUNT cases of seed 1, each LARGE_LENGTHS value occurs as an item, customizer and MAC key length."""
-        self.fail("not implemented")
+        item_lens = {len(item) // 2 for c in self.cases for item in c["items"]}
+        cust_lens = {len(c["customizer"]) // 2 for c in self.cases}
+        mac_key_lens = {len(c["key"]) // 2 for c in self.cases if c["function"] == "mac"}
+        large = set(generate_cases.LARGE_LENGTHS)
+        self.assertTrue(large <= item_lens)
+        self.assertTrue(large <= cust_lens)
+        self.assertTrue(large <= mac_key_lens)
 
     def test_cross_products_appear(self):
         """Within SMOKE_COUNT cases of seed 1: n = 256 with every item empty (hash and MAC),
         and an empty customizer with a MAC key longer than 64 bytes."""
-        self.fail("not implemented")
+        for fn in ("hash", "mac"):
+            self.assertTrue(
+                any(
+                    c["function"] == fn and len(c["items"]) == 256 and all(x == "" for x in c["items"])
+                    for c in self.cases
+                ),
+                f"{fn} missing n=256 all-empty case",
+            )
+        self.assertTrue(
+            any(
+                c["function"] == "mac" and c["customizer"] == "" and len(c["key"]) // 2 > 64
+                for c in self.cases
+            )
+        )
 
     def test_case_size_is_bounded(self):
         """No case's total item bytes exceed MAX_ITEM_BYTES, and at most one field per case is large."""
-        self.fail("not implemented")
+        max_large = max(generate_cases.LARGE_LENGTHS)
+        self.assertEqual(
+            generate_cases.MAX_ITEM_BYTES,
+            max_large
+            + (generate_cases.MAX_UNIFORM_COUNT - 1) * generate_cases.MAX_UNIFORM_LEN,
+        )
+        self.assertLessEqual(
+            max(
+                max(generate_cases.ITEM_LENGTHS),
+                max(generate_cases.CUSTOMIZER_LENGTHS),
+                max(generate_cases.KEY_LENGTHS),
+            ),
+            generate_cases.MAX_UNIFORM_LEN,
+        )
+        for count in generate_cases.ITEM_COUNTS:
+            self.assertTrue(
+                count <= generate_cases.MAX_UNIFORM_COUNT or count >= 255
+            )
+        self.assertLessEqual(
+            max_large
+            + (max(generate_cases.ITEM_COUNTS) - 1) * generate_cases.MAX_SHORT_ITEM_LEN,
+            generate_cases.MAX_ITEM_BYTES,
+        )
+        for c in self.cases:
+            item_byte_lens = [len(item) // 2 for item in c["items"]]
+            self.assertLessEqual(sum(item_byte_lens), generate_cases.MAX_ITEM_BYTES)
+            large_fields = (
+                (1 if len(c["key"]) // 2 > generate_cases.MAX_UNIFORM_LEN else 0)
+                + (1 if len(c["customizer"]) // 2 > generate_cases.MAX_UNIFORM_LEN else 0)
+                + sum(1 for n in item_byte_lens if n > generate_cases.MAX_UNIFORM_LEN)
+            )
+            self.assertLessEqual(large_fields, 1)
 
     def test_hash_cases_have_empty_key(self):
         """Every hash case has an empty key."""
-        self.fail("not implemented")
+        hash_cases = [c for c in self.cases if c["function"] == "hash"]
+        self.assertGreater(len(hash_cases), 0)
+        for c in hash_cases:
+            self.assertEqual(c["key"], "")
 
 
 class CompareTests(unittest.TestCase):

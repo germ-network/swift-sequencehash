@@ -25,6 +25,10 @@ CUSTOMIZER_LENGTHS = (0, 1, 31, 32, 63, 64, 65, 128, 129, 255, 256, 257, 300)
 KEY_LENGTHS = (0, 1, 16, 31, 32, 33, 63, 64, 65, 128, 129, 255, 256, 257, 300)
 LARGE_LENGTHS = (65_535, 65_536)
 
+MAX_UNIFORM_COUNT = 24
+MAX_UNIFORM_LEN = 300
+MAX_SHORT_ITEM_LEN = 4
+
 # Upper bound on a case's total item bytes: one large item plus 23 items of at
 # most 300 bytes (n >= 255 cases use items of at most 4 bytes).
 MAX_ITEM_BYTES = 65_536 + 23 * 300
@@ -66,6 +70,51 @@ class ByteStream:
                 return val
 
 
+def _draw_length(stream: ByteStream, boundaries: tuple[int, ...], max_uniform: int) -> int:
+    if stream.below(2) == 0:
+        return boundaries[stream.below(len(boundaries))]
+    return stream.below(max_uniform + 1)
+
+
+def _draw_short_item_len(stream: ByteStream) -> int:
+    return 0 if stream.below(2) == 0 else 1 + stream.below(MAX_SHORT_ITEM_LEN)
+
+
+def _draw_case(stream: ByteStream, case_id: int) -> dict:
+    fn = "hash" if stream.below(2) == 0 else "mac"
+    n = _draw_length(stream, ITEM_COUNTS, MAX_UNIFORM_COUNT)
+    cust_len = _draw_length(stream, CUSTOMIZER_LENGTHS, MAX_UNIFORM_LEN)
+    key_len = _draw_length(stream, KEY_LENGTHS, MAX_UNIFORM_LEN) if fn == "mac" else 0
+    if n >= 255:
+        if stream.below(2) == 0:
+            item_lens = [_draw_short_item_len(stream)] * n
+        else:
+            item_lens = [_draw_short_item_len(stream) for _ in range(n)]
+    elif stream.below(8) == 0:
+        item_lens = [_draw_length(stream, ITEM_LENGTHS, MAX_UNIFORM_LEN)] * n
+    else:
+        item_lens = [_draw_length(stream, ITEM_LENGTHS, MAX_UNIFORM_LEN) for _ in range(n)]
+
+    if stream.below(100) < 3:
+        large_len = LARGE_LENGTHS[stream.below(len(LARGE_LENGTHS))]
+        fields = (["key"] if fn == "mac" else []) + ["customizer"] + (["item"] if n > 0 else [])
+        target = fields[stream.below(len(fields))]
+        if target == "key":
+            key_len = large_len
+        elif target == "customizer":
+            cust_len = large_len
+        else:
+            item_lens[stream.below(n)] = large_len
+
+    return {
+        "id": case_id,
+        "function": fn,
+        "key": stream.read(key_len).hex(),
+        "customizer": stream.read(cust_len).hex(),
+        "items": [stream.read(m).hex() for m in item_lens],
+    }
+
+
 def generate(seed: int, count: int) -> Iterator[dict]:
     """Raises ValueError unless 0 <= seed < 2**128."""
     stream = ByteStream(seed)
@@ -74,17 +123,7 @@ def generate(seed: int, count: int) -> Iterator[dict]:
 
     def _iter() -> Iterator[dict]:
         for case_id in range(count):
-            fn = "hash" if stream.below(2) == 0 else "mac"
-            key = stream.read(stream.below(65)) if fn == "mac" else b""
-            customizer = stream.read(stream.below(65))
-            items = [stream.read(stream.below(65)) for _ in range(stream.below(6))]
-            yield {
-                "id": case_id,
-                "function": fn,
-                "key": key.hex(),
-                "customizer": customizer.hex(),
-                "items": [item.hex() for item in items],
-            }
+            yield _draw_case(stream, case_id)
 
     return _iter()
 
