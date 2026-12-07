@@ -6,12 +6,6 @@ import Crypto
 import Foundation
 import SequenceHashing
 
-#if canImport(Darwin)
-  import Darwin
-#elseif canImport(Glibc)
-  import Glibc
-#endif
-
 private struct CaseInput: Decodable {
   let id: Int
   let function: String
@@ -26,47 +20,29 @@ private enum VoterError: Error {
 
 private func hexNibble(_ byte: UInt8) -> UInt8? {
   switch byte {
-  case UInt8(ascii: "0")...UInt8(ascii: "9"):
-    return byte - UInt8(ascii: "0")
-  case UInt8(ascii: "a")...UInt8(ascii: "f"):
-    return byte - UInt8(ascii: "a") + 10
-  default:
-    return nil
+  case UInt8(ascii: "0")...UInt8(ascii: "9"): byte - UInt8(ascii: "0")
+  case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
+  default: nil
   }
 }
 
 private func decodeHex(_ hex: String) throws -> Data {
   let utf8 = Array(hex.utf8)
-  guard utf8.count % 2 == 0 else {
+  guard utf8.count.isMultiple(of: 2) else {
     throw VoterError.invalidInput("odd hex length")
   }
   var bytes = [UInt8]()
-  bytes.reserveCapacity(utf8.count / 2)
-  var index = 0
-  while index < utf8.count {
-    guard let hi = hexNibble(utf8[index]), let lo = hexNibble(utf8[index + 1]) else {
+  for i in stride(from: 0, to: utf8.count, by: 2) {
+    guard let hi = hexNibble(utf8[i]), let lo = hexNibble(utf8[i + 1]) else {
       throw VoterError.invalidInput("invalid hex character")
     }
     bytes.append((hi << 4) | lo)
-    index += 2
   }
   return Data(bytes)
 }
 
-private let hexAlphabet = Array("0123456789abcdef".utf8)
-
 private func hexDigest(_ digest: SHA256.Digest) -> String {
-  var out = [UInt8]()
-  out.reserveCapacity(64)
-  for byte in digest {
-    out.append(hexAlphabet[Int(byte >> 4)])
-    out.append(hexAlphabet[Int(byte & 0x0F)])
-  }
-  return String(decoding: out, as: UTF8.self)
-}
-
-private func writeStderr(_ message: String) {
-  FileHandle.standardError.write(Data((message + "\n").utf8))
+  digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
 }
 
 private func run() throws {
@@ -79,9 +55,6 @@ private func run() throws {
 
     switch input.function {
     case "hash":
-      guard key.isEmpty else {
-        throw VoterError.invalidInput("case \(input.id): hash case has non-empty key")
-      }
       let digest = SequenceHash<SHA256>.hash(items, customization: customizer)
       print("{\"id\":\(input.id),\"output\":\"\(hexDigest(digest))\"}")
     case "mac":
@@ -101,9 +74,4 @@ private func run() throws {
   }
 }
 
-do {
-  try run()
-} catch {
-  writeStderr("swift-voter: \(error)")
-  exit(1)
-}
+try run()

@@ -33,19 +33,16 @@ case "$kind" in
         ;;
 esac
 
-mkdir -p "$dest"
-git -C "$dest" init -q
-if git -C "$dest" remote get-url origin >/dev/null 2>&1; then
-    git -C "$dest" remote set-url origin "$repo"
+if [[ -e "$dest" ]]; then
+    if [[ ! -d "$dest" ]] || (shopt -s nullglob dotglob; files=("$dest"/*); [[ ${#files[@]} -ne 0 ]]); then
+        echo "fetch-pinned.sh: destination '$dest' exists and is not an empty directory" >&2
+        exit 2
+    fi
 else
-    git -C "$dest" remote add origin "$repo"
+    mkdir -p "$dest"
 fi
-git -C "$dest" -c protocol.version=2 fetch -q --depth 1 origin "$sha"
-git -C "$dest" checkout -q --force FETCH_HEAD
-git -C "$dest" clean -qfdx
 
-head_sha="$(git -C "$dest" rev-parse HEAD)"
-if [[ "$head_sha" != "$sha" ]]; then
-    echo "fetch-pinned.sh: expected $sha, got $head_sha" >&2
-    exit 1
-fi
+git -C "$dest" init -q
+git -C "$dest" remote add origin "$repo"
+git -C "$dest" fetch -q --depth 1 origin "$sha"
+git -C "$dest" checkout -q FETCH_HEAD

@@ -56,9 +56,6 @@ func evalCase(c caseInput) (caseOutput, error) {
 	var digest []byte
 	switch c.Function {
 	case "hash":
-		if len(key) != 0 {
-			return caseOutput{}, fmt.Errorf("case %d: hash case has non-empty key", *c.ID)
-		}
 		h, err := shhash.New(sha256.New)
 		if err != nil {
 			return caseOutput{}, fmt.Errorf("case %d: hash.New: %w", *c.ID, err)

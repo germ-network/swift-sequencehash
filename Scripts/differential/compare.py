@@ -21,7 +21,7 @@ import contextlib
 import json
 import re
 import sys
-from typing import Iterable, Iterator, Mapping, NamedTuple, Sequence
+from typing import Any, Iterable, Iterator, Mapping, NamedTuple, Sequence
 
 _HEX_RE = re.compile(r"^[0-9a-f]{64}\Z")
 _SENTINEL = object()
@@ -87,19 +87,12 @@ def compare(case_ids: Sequence[int], results: Mapping[str, Sequence[dict]]) -> l
     return divergences
 
 
-def _iter_jsonl(fh: Iterable[str], label: str) -> Iterator[object]:
+def _iter_jsonl(fh: Iterable[str], label: str) -> Iterator[Any]:
     for lineno, line in enumerate(fh, 1):
         try:
             yield json.loads(line)
         except json.JSONDecodeError as exc:
             raise ProtocolError(f"{label}:{lineno}: invalid JSON: {exc}") from exc
-
-
-def _iter_case_ids(fh: Iterable[str]) -> Iterator[int]:
-    for obj in _iter_jsonl(fh, "cases"):
-        if not isinstance(obj, dict) or isinstance(obj.get("id"), bool) or not isinstance(obj.get("id"), int):
-            raise ProtocolError("case missing integer id")
-        yield obj["id"]
 
 
 def main() -> None:
@@ -119,7 +112,7 @@ def main() -> None:
             paths[name] = path
         with contextlib.ExitStack() as stack:
             streams = {n: _iter_jsonl(stack.enter_context(open(p, encoding="utf-8")), n) for n, p in paths.items()}
-            case_ids = _iter_case_ids(stack.enter_context(open(args.cases, encoding="utf-8")))
+            case_ids = (obj["id"] for obj in _iter_jsonl(stack.enter_context(open(args.cases, encoding="utf-8")), "cases"))
             total, agreed_out, agreed_rej, divergences = _compare_streams(case_ids, streams)
     except (ProtocolError, OSError) as exc:
         msg = str(exc) if args.detail else "protocol error (rerun with --detail)"

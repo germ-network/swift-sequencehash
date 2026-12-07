@@ -15,6 +15,8 @@ import json
 import os
 import re
 import sys
+import tempfile
+import tokenize
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -270,13 +272,17 @@ class SequenceMACKeyLength(unittest.TestCase):
         self.assertEqual(len(out), 32)
 
 
+_SPEC_COMMENT_RE = re.compile(r"#\s*spec\b")
+
+
 def _parse_spec_comments():
     comments = []
     with open(model.__file__, encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, 1):
-            stripped = line.lstrip()
-            if stripped.startswith("# spec"):
-                comments.append((lineno, stripped.rstrip("\r\n")))
+        for tok in tokenize.generate_tokens(fh.readline):
+            if tok.type == tokenize.COMMENT:
+                m = _SPEC_COMMENT_RE.search(tok.string)
+                if m:
+                    comments.append((tok.start[0], tok.string[m.start():]))
     return comments
 
 
@@ -322,7 +328,25 @@ class SpecQuotes(unittest.TestCase):
         self.assertEqual(digest, SPEC_SHA256)
 
     def test_every_spec_comment_parses(self):
-        """Every model line whose stripped text starts `# spec` has the form `# spec "<heading>": "<quote>"`."""
+        """Every spec comment (# spec, #spec, leading or trailing) has the form `# spec "<heading>": "<quote>"`."""
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".py") as fh:
+            fh.write(
+                '"""# spec "Doc": "ignored" """\n'
+                'x = 1  # spec "Trailing": "quote"\n'
+                '#spec "NoSpace": "quote"\n'
+            )
+            fh.flush()
+            orig_file = model.__file__
+            try:
+                model.__file__ = fh.name
+                synthetic = [text for _, text in _parse_spec_comments()]
+            finally:
+                model.__file__ = orig_file
+        self.assertEqual(
+            synthetic,
+            ['# spec "Trailing": "quote"', '#spec "NoSpace": "quote"'],
+        )
+
         comments = _parse_spec_comments()
         self.assertGreater(len(comments), 0)
         for lineno, text in comments:

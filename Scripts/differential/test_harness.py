@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compare  # noqa: E402,F401
 import generate_cases  # noqa: E402,F401
 
-# The smallest case count the plan relies on (acceptance smoke run and selftest).
+# Case count of the smoke run; coverage and the selftests must hold at this size.
 SMOKE_COUNT = 2_000
 
 
@@ -171,10 +171,18 @@ class CompareTests(unittest.TestCase):
 
     def test_output_mismatch_is_a_divergence(self):
         """One voter with a different output yields a divergence naming that case."""
-        case_ids = [10, 11]
+        case_ids = [10, 11, 12]
         results = {
-            "alpha_voter": [{"id": 10, "output": self.HEX_A}, {"id": 11, "output": self.HEX_A}],
-            "beta_voter": [{"id": 10, "output": self.HEX_A}, {"id": 11, "output": self.HEX_B}],
+            "alpha_voter": [
+                {"id": 10, "output": self.HEX_A},
+                {"id": 11, "output": self.HEX_A},
+                {"id": 12, "reject": "key-too-short"},
+            ],
+            "beta_voter": [
+                {"id": 10, "output": self.HEX_A},
+                {"id": 11, "output": self.HEX_B},
+                {"id": 12, "reject": "key-too-short"},
+            ],
         }
         divs = compare.compare(case_ids, results)
         self.assertEqual(len(divs), 1)
@@ -207,7 +215,7 @@ class CompareTests(unittest.TestCase):
             self.assertEqual(
                 summary.stdout.splitlines(),
                 [
-                    "cases=2 agreed_output=1 agreed_reject=0 divergent=1",
+                    "cases=3 agreed_output=1 agreed_reject=1 divergent=1",
                     "divergent_ids=11",
                 ],
             )

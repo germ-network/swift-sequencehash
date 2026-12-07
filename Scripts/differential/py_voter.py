@@ -32,47 +32,36 @@ def _load_module(name: str, path: str) -> ModuleType:
     return mod
 
 
-def _eval_model(mod: ModuleType, case: dict) -> dict:
-    case_id = case["id"]
-    fn = case["function"]
-    key = bytes.fromhex(case["key"])
-    customizer = bytes.fromhex(case["customizer"])
-    items = [bytes.fromhex(x) for x in case["items"]]
+def _eval_model(
+    mod: ModuleType, fn: str, key: bytes, customizer: bytes, items: list[bytes]
+) -> bytes | None:
     if fn == "hash":
-        if key:
-            raise ValueError(f"hash case {case_id} has non-empty key")
-        return {"id": case_id, "output": mod.sequence_hash(customizer, items).hex()}
+        return mod.sequence_hash(customizer, items)
     if fn == "mac":
         try:
-            out = mod.sequence_mac(key, customizer, items)
+            return mod.sequence_mac(key, customizer, items)
         except mod.KeyTooShortError:
-            return {"id": case_id, "reject": "key-too-short"}
-        return {"id": case_id, "output": out.hex()}
+            return None
     raise ValueError(f"unknown function: {fn!r}")
 
 
-def _eval_peer(mod: ModuleType, case: dict) -> dict:
-    case_id = case["id"]
-    fn = case["function"]
-    key = bytes.fromhex(case["key"])
-    customizer = bytes.fromhex(case["customizer"])
-    items = [bytes.fromhex(x) for x in case["items"]]
+def _eval_peer(
+    mod: ModuleType, fn: str, key: bytes, customizer: bytes, items: list[bytes]
+) -> bytes | None:
     if fn == "hash":
-        if key:
-            raise ValueError(f"hash case {case_id} has non-empty key")
         inst = mod.SequenceHash.new("sha256")
     elif fn == "mac":
         try:
             inst = mod.SequenceMAC.new(key, "sha256")
         except ValueError as exc:
             if str(exc) == "Key length too short":
-                return {"id": case_id, "reject": "key-too-short"}
+                return None
             raise
     else:
         raise ValueError(f"unknown function: {fn!r}")
     for item in items:
         inst.add(item)
-    return {"id": case_id, "output": inst.result_with_customizer(customizer).hex()}
+    return inst.result_with_customizer(customizer)
 
 
 def main() -> None:
@@ -88,7 +77,19 @@ def main() -> None:
         evaluator = _eval_model
     for line in sys.stdin:
         case = json.loads(line)
-        rec = evaluator(mod, case)
+        case_id = case["id"]
+        out = evaluator(
+            mod,
+            case["function"],
+            bytes.fromhex(case["key"]),
+            bytes.fromhex(case["customizer"]),
+            [bytes.fromhex(x) for x in case["items"]],
+        )
+        rec: dict[str, object] = (
+            {"id": case_id, "reject": "key-too-short"}
+            if out is None
+            else {"id": case_id, "output": out.hex()}
+        )
         sys.stdout.write(json.dumps(rec, separators=(",", ":")) + "\n")
 
 

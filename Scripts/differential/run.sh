@@ -19,19 +19,13 @@ detail=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --seed)
-            [[ $# -ge 2 ]] || { echo "run.sh: --seed requires a value" >&2; exit 2; }
-            seed="$2"
-            shift 2
-            ;;
-        --count)
-            [[ $# -ge 2 ]] || { echo "run.sh: --count requires a value" >&2; exit 2; }
-            count="$2"
-            shift 2
-            ;;
-        --voters)
-            [[ $# -ge 2 ]] || { echo "run.sh: --voters requires a value" >&2; exit 2; }
-            voters_csv="$2"
+        --seed|--count|--voters)
+            [[ $# -ge 2 ]] || { echo "run.sh: $1 requires a value" >&2; exit 2; }
+            case "$1" in
+                --seed) seed="$2" ;;
+                --count) count="$2" ;;
+                --voters) voters_csv="$2" ;;
+            esac
             shift 2
             ;;
         --detail)
@@ -62,41 +56,42 @@ trap 'rm -rf "$work"' EXIT
 python3 -I -B "$script_dir/generate_cases.py" --seed "$seed" --count "$count" > "$work/cases.jsonl"
 
 completed_args=()
-failed_count=0
 failed_names=()
 failed_rcs=()
-failed_logs=()
 
 run_voter() {
     local name="$1"
     local out="$work/out_${name}.jsonl"
     local err="$work/err_${name}.log"
     local rc=0
+    local bin_dir
     case "$name" in
         model)
-            python3 -I -B "$script_dir/py_voter.py" model "$script_dir/../reference-model/sequencehash_model.py" < "$work/cases.jsonl" > "$out" 2> "$err" || rc=$?
+            {
+                python3 -I -B "$script_dir/py_voter.py" model "$script_dir/../reference-model/sequencehash_model.py" < "$work/cases.jsonl" > "$out"
+            } 2> "$err" || rc=$?
             ;;
         py)
-            (
+            {
                 "$script_dir/../fetch-pinned.sh" py "$work/py-peer" \
                     && python3 -I -B "$script_dir/py_voter.py" peer "$work/py-peer/sequencehash.py" < "$work/cases.jsonl" > "$out"
-            ) 2> "$err" || rc=$?
+            } 2> "$err" || rc=$?
             ;;
         go)
-            (
+            {
                 "$script_dir/../fetch-pinned.sh" go "$work/go-peer" \
                     && mkdir -p "$work/go-peer/cmd/voter" \
                     && cp "$script_dir/go-voter/main.go" "$work/go-peer/cmd/voter/main.go" \
                     && (cd "$work/go-peer" && env -u GOFLAGS GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local go build -o "$work/go-voter-bin" ./cmd/voter >&2) \
                     && "$work/go-voter-bin" < "$work/cases.jsonl" > "$out"
-            ) 2> "$err" || rc=$?
+            } 2> "$err" || rc=$?
             ;;
         swift)
-            (
+            {
                 swift build -c release --package-path "$script_dir/swift-voter" --scratch-path "$work/swift-build" >&2 \
                     && bin_dir="$(swift build -c release --package-path "$script_dir/swift-voter" --scratch-path "$work/swift-build" --show-bin-path)" \
                     && "$bin_dir/SwiftVoter" < "$work/cases.jsonl" > "$out"
-            ) 2> "$err" || rc=$?
+            } 2> "$err" || rc=$?
             rm -f "$script_dir/swift-voter/Package.resolved"
             ;;
         *)
@@ -107,10 +102,8 @@ run_voter() {
     if [[ $rc -eq 0 ]]; then
         completed_args+=("${name}=${out}")
     else
-        failed_count=$((failed_count + 1))
         failed_names+=("$name")
         failed_rcs+=("$rc")
-        failed_logs+=("$err")
     fi
 }
 
@@ -118,12 +111,12 @@ for voter in "${voters[@]}"; do
     run_voter "$voter"
 done
 
-echo "seed=$seed count=$count completed=${#completed_args[@]} failed=$failed_count"
+echo "seed=$seed count=$count completed=${#completed_args[@]} failed=${#failed_names[@]}"
 
-if [[ $failed_count -gt 0 && $detail -eq 1 ]]; then
+if [[ ${#failed_names[@]} -gt 0 && $detail -eq 1 ]]; then
     for i in "${!failed_names[@]}"; do
         echo "voter ${failed_names[$i]} failed (exit ${failed_rcs[$i]}):" >&2
-        tail -n 20 "${failed_logs[$i]}" >&2 || true
+        tail -n 20 "$work/err_${failed_names[$i]}.log" >&2 || true
     done
 fi
 
@@ -139,7 +132,7 @@ else
     cmp_rc=1
 fi
 
-if [[ $failed_count -ne 0 ]]; then
+if [[ ${#failed_names[@]} -ne 0 ]]; then
     exit 1
 fi
 exit "$cmp_rc"

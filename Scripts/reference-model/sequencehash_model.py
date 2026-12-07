@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 from typing import Literal, NamedTuple, Sequence
 
+# spec "SequenceHash": "For a hash function, we choose `H = SHA-256`, which gives us `b = 64` and `L = 32`."
 B = 64
 L = 32
 # spec "Function indicators": "Currently, the only defined function indicators are `F_SEQHSH = 2` (for SequenceHash) and `F_SEQMAC = 1` (for SequenceMAC). Function indicators other than `F_SEQHSH` and `F_SEQMAC` MUST NOT be used."
@@ -75,8 +76,6 @@ def encode(x: bytes) -> bytes:
 
 def derive(i: bytes, t: int) -> bytes:
     # spec "Derive": "if len(I) <= b: I' = Pad(I, b) else: I' = Pad(H(I), b) I'[0] = I'[0] ⊕ t return I'"
-    if isinstance(t, bool) or not isinstance(t, int) or not (0 <= t <= 0xFF):
-        raise ValueError(f"tweak must be a byte: {t!r}")
     block = bytearray(pad(i, B) if len(i) <= B else pad(hashlib.sha256(i).digest(), B))
     block[0] ^= t
     return bytes(block)

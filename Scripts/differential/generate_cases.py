@@ -59,8 +59,6 @@ class ByteStream:
         """A uniform integer in [0, bound)."""
         if isinstance(bound, bool) or not isinstance(bound, int) or bound <= 0:
             raise ValueError(f"bound must be a positive integer: {bound!r}")
-        if bound == 1:
-            return 0
         bits = (bound - 1).bit_length()
         nbytes = (bits + 7) // 8
         mask = (1 << bits) - 1
