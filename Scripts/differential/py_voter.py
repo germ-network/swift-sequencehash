@@ -19,6 +19,7 @@ import importlib.util
 import json
 import sys
 from types import ModuleType
+import warnings
 
 
 def _load_module(name: str, path: str) -> ModuleType:
@@ -50,17 +51,44 @@ def _eval_model(mod: ModuleType, case: dict) -> dict:
     raise ValueError(f"unknown function: {fn!r}")
 
 
+def _eval_peer(mod: ModuleType, case: dict) -> dict:
+    case_id = case["id"]
+    fn = case["function"]
+    key = bytes.fromhex(case["key"])
+    customizer = bytes.fromhex(case["customizer"])
+    items = [bytes.fromhex(x) for x in case["items"]]
+    if fn == "hash":
+        if key:
+            raise ValueError(f"hash case {case_id} has non-empty key")
+        inst = mod.SequenceHash.new("sha256")
+    elif fn == "mac":
+        try:
+            inst = mod.SequenceMAC.new(key, "sha256")
+        except ValueError as exc:
+            if str(exc) == "Key length too short":
+                return {"id": case_id, "reject": "key-too-short"}
+            raise
+    else:
+        raise ValueError(f"unknown function: {fn!r}")
+    for item in items:
+        inst.add(item)
+    return {"id": case_id, "output": inst.result_with_customizer(customizer).hex()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Python SequenceHash/SequenceMAC voter.")
     parser.add_argument("mode", choices=("model", "peer"))
     parser.add_argument("path")
     args = parser.parse_args()
-    if args.mode == "peer":
-        raise NotImplementedError("peer mode not yet implemented")
     mod = _load_module("sequencehash_voter_target", args.path)
+    if args.mode == "peer":
+        warnings.filterwarnings("ignore", category=UserWarning)
+        evaluator = _eval_peer
+    else:
+        evaluator = _eval_model
     for line in sys.stdin:
         case = json.loads(line)
-        rec = _eval_model(mod, case)
+        rec = evaluator(mod, case)
         sys.stdout.write(json.dumps(rec, separators=(",", ":")) + "\n")
 
 

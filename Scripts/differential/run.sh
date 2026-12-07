@@ -7,6 +7,7 @@
 # names failed voters with their stderr and prints each voter's outcome per
 # divergent case.
 # Peers are fetched with fetch-pinned.sh into a temporary directory, removed on exit.
+# Requires Go 1.24.4+ for the pinned sequencehash-go peer (built with GOTOOLCHAIN=local).
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,6 +75,21 @@ run_voter() {
     case "$name" in
         model)
             python3 -I -B "$script_dir/py_voter.py" model "$script_dir/../reference-model/sequencehash_model.py" < "$work/cases.jsonl" > "$out" 2> "$err" || rc=$?
+            ;;
+        py)
+            (
+                "$script_dir/../fetch-pinned.sh" py "$work/py-peer" \
+                    && python3 -I -B "$script_dir/py_voter.py" peer "$work/py-peer/sequencehash.py" < "$work/cases.jsonl" > "$out"
+            ) 2> "$err" || rc=$?
+            ;;
+        go)
+            (
+                "$script_dir/../fetch-pinned.sh" go "$work/go-peer" \
+                    && mkdir -p "$work/go-peer/cmd/voter" \
+                    && cp "$script_dir/go-voter/main.go" "$work/go-peer/cmd/voter/main.go" \
+                    && (cd "$work/go-peer" && env -u GOFLAGS GOENV=off GOWORK=off GOPROXY=off GOTOOLCHAIN=local go build -o "$work/go-voter-bin" ./cmd/voter) \
+                    && "$work/go-voter-bin" < "$work/cases.jsonl" > "$out"
+            ) 2> "$err" || rc=$?
             ;;
         *)
             echo "voter '$name' is not available" > "$err"
