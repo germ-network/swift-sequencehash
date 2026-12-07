@@ -9,7 +9,7 @@ struct CCTVConformanceTests {
   /// and no flags, and 384 SequenceMAC vectors in exactly three classes of 128: a 32-byte key
   /// with no flags; may_warn only with a longer key; must_fail, may_fail and may_warn with a
   /// 16-byte key.
-  @Test(.enabled(if: CCTV.shouldRun))
+  @Test(.enabled(if: CCTV.shouldRun, "fetch with Scripts/fetch-cctv.sh .build/cctv"))
   func sha256VectorFilesHaveExpectedCounts() throws {
     let hashVectors = try CCTV.vectors(in: CCTV.sha256HashFile)
     #expect(hashVectors.count == 384)
@@ -89,7 +89,9 @@ struct CCTVConformanceTests {
 
   /// All 384 CCTV SHA-256 SequenceHash vectors at the pinned commit match their digest and
   /// intermediates.
-  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
+  @Test(
+    .enabled(if: CCTV.shouldRun, "fetch with Scripts/fetch-cctv.sh .build/cctv"),
+    .disabled("engine not implemented"))
   func sha256HashVectorsMatch() throws {
     var exercised = 0
     for (index, v) in try CCTV.vectors(in: CCTV.sha256HashFile).enumerated() {
@@ -119,7 +121,9 @@ struct CCTVConformanceTests {
   /// All 256 CCTV SHA-256 SequenceMAC vectors without must_fail at the pinned commit match
   /// their code and intermediates. A may_warn flag asks for nothing: the spec only permits a
   /// warning, so these vectors are checked like any other.
-  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
+  @Test(
+    .enabled(if: CCTV.shouldRun, "fetch with Scripts/fetch-cctv.sh .build/cctv"),
+    .disabled("engine not implemented"))
   func sha256MACVectorsMatch() throws {
     var exercised = 0
     for (index, v) in try CCTV.vectors(in: CCTV.sha256MACFile).enumerated() where !v.mustFail {
@@ -155,7 +159,9 @@ struct CCTVConformanceTests {
   }
 
   /// All 128 CCTV SHA-256 SequenceMAC vectors flagged must_fail are rejected with keyTooShort.
-  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
+  @Test(
+    .enabled(if: CCTV.shouldRun, "fetch with Scripts/fetch-cctv.sh .build/cctv"),
+    .disabled("engine not implemented"))
   func mustFailMACVectorsAreRejected() throws {
     var exercised = 0
     for (index, v) in try CCTV.vectors(in: CCTV.sha256MACFile).enumerated() where v.mustFail {

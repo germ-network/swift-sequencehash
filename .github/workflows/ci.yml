@@ -39,7 +39,7 @@ jobs:
             echo "tampered copy was accepted" >&2
             exit 1
           fi
-          grep -q mac/vectors_sha256.json <<<"$out"
+          printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
 
   apple-platforms:
@@ -86,7 +86,7 @@ jobs:
             echo "tampered copy was accepted" >&2
             exit 1
           fi
-          grep -q mac/vectors_sha256.json <<<"$out"
+          printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
 
   lint:
