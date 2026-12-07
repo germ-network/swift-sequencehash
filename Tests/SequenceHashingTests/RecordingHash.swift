@@ -33,3 +33,13 @@ extension SequenceFunction {
     )
   }
 }
+
+/// The bytes `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)` feeds a hasher for
+/// `Derive(input, H, tweak)`.
+func deriveBlock(_ input: [UInt8], tweak: UInt8) -> [UInt8] {
+  var hasher = RecordingHash()
+  input.withUnsafeBytes {
+    SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: tweak, into: &hasher)
+  }
+  return hasher.absorbed
+}

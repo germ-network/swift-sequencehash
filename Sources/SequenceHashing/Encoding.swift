@@ -36,10 +36,10 @@ enum SequenceHashSpec {
   ///
   /// The block is absorbed in pieces (the tweaked first byte, the rest of `input` or of
   /// `H(input)`, then the zero padding) so no block-sized copy of `input` is made; wiping
-  /// the hasher's own buffer is left to the Crypto implementation. For an input longer
-  /// than a block, the `H(input)` digest and the hasher that computes it are held briefly
-  /// and not zeroized. An empty input still absorbs the tweak byte, and a block-length
-  /// input gets no padding.
+  /// the hasher's own buffer is left to the Crypto implementation. The tweaked first byte
+  /// is held in a local and not zeroized. For an input longer than a block, the `H(input)`
+  /// digest and the hasher that computes it are held briefly and not zeroized. An empty
+  /// input still absorbs the tweak byte, and a block-length input gets no padding.
   static func absorbDerivedBlock<H: HashFunction>(
     from input: UnsafeRawBufferPointer,
     tweak: UInt8,
