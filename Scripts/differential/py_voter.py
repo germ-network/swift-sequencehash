@@ -14,9 +14,54 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
+import importlib.util
+import json
+import sys
+from types import ModuleType
+
+
+def _load_module(name: str, path: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load module from {path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _eval_model(mod: ModuleType, case: dict) -> dict:
+    case_id = case["id"]
+    fn = case["function"]
+    key = bytes.fromhex(case["key"])
+    customizer = bytes.fromhex(case["customizer"])
+    items = [bytes.fromhex(x) for x in case["items"]]
+    if fn == "hash":
+        if key:
+            raise ValueError(f"hash case {case_id} has non-empty key")
+        return {"id": case_id, "output": mod.sequence_hash(customizer, items).hex()}
+    if fn == "mac":
+        try:
+            out = mod.sequence_mac(key, customizer, items)
+        except mod.KeyTooShortError:
+            return {"id": case_id, "reject": "key-too-short"}
+        return {"id": case_id, "output": out.hex()}
+    raise ValueError(f"unknown function: {fn!r}")
+
 
 def main() -> None:
-    raise NotImplementedError
+    parser = argparse.ArgumentParser(description="Run Python SequenceHash/SequenceMAC voter.")
+    parser.add_argument("mode", choices=("model", "peer"))
+    parser.add_argument("path")
+    args = parser.parse_args()
+    if args.mode == "peer":
+        raise NotImplementedError("peer mode not yet implemented")
+    mod = _load_module("sequencehash_voter_target", args.path)
+    for line in sys.stdin:
+        case = json.loads(line)
+        rec = _eval_model(mod, case)
+        sys.stdout.write(json.dumps(rec, separators=(",", ":")) + "\n")
 
 
 if __name__ == "__main__":

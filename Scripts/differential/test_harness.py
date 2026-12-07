@@ -313,29 +313,91 @@ class SelftestTests(unittest.TestCase):
     once. A kill means the mutant voter exits 0 and compare reports at least
     one divergence against the unmutated model over SMOKE_COUNT cases of seed 1."""
 
+    @classmethod
+    def setUpClass(cls):
+        diff_dir = os.path.dirname(os.path.abspath(__file__))
+        cls.model_path = os.path.normpath(
+            os.path.join(diff_dir, "..", "reference-model", "sequencehash_model.py")
+        )
+        cls.py_voter_path = os.path.join(diff_dir, "py_voter.py")
+        with open(cls.model_path, encoding="utf-8") as fh:
+            cls.model_source = fh.read()
+        cls.tmp_dir = tempfile.TemporaryDirectory()
+        cls.cases_path = os.path.join(cls.tmp_dir.name, "cases.jsonl")
+        cls.case_ids = []
+        with open(cls.cases_path, "w", encoding="utf-8") as fh:
+            for case in generate_cases.generate(1, SMOKE_COUNT):
+                cls.case_ids.append(case["id"])
+                fh.write(json.dumps(case, separators=(",", ":")) + "\n")
+        cls.baseline_recs = cls._run_model_voter(cls.model_path)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp_dir.cleanup()
+
+    @classmethod
+    def _run_model_voter(cls, module_path: str) -> list[dict]:
+        with open(cls.cases_path, encoding="utf-8") as stdin_fh:
+            proc = subprocess.run(
+                [sys.executable, "-I", "-B", cls.py_voter_path, "model", module_path],
+                stdin=stdin_fh,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if proc.returncode != 0:
+            raise AssertionError(f"py_voter exited {proc.returncode}: {proc.stderr}")
+        return [json.loads(line) for line in proc.stdout.splitlines()]
+
+    def _run_mutant(self, old: str, new: str) -> list[compare.Divergence]:
+        self.assertEqual(self.model_source.count(old), 1, f"expected 1 match for {old!r}")
+        mutant_path = os.path.join(self.tmp_dir.name, "mutant_model.py")
+        with open(mutant_path, "w", encoding="utf-8") as fh:
+            fh.write(self.model_source.replace(old, new, 1))
+        mutant_recs = self._run_model_voter(mutant_path)
+        return compare.compare(self.case_ids, {"ref": self.baseline_recs, "mutant": mutant_recs})
+
     def test_unmutated_model_agrees_with_itself(self):
         """Model versus an unmodified copy: no divergence."""
-        self.fail("not implemented")
+        copy_path = os.path.join(self.tmp_dir.name, "copy_model.py")
+        with open(copy_path, "w", encoding="utf-8") as fh:
+            fh.write(self.model_source)
+        copy_recs = self._run_model_voter(copy_path)
+        self.assertEqual(
+            compare.compare(self.case_ids, {"ref": self.baseline_recs, "copy": copy_recs}),
+            [],
+        )
 
     def test_inner_tweak_mutant_is_killed(self):
         """Loud: Derive tweak 0x55 for K_I becomes 0x54."""
-        self.fail("not implemented")
+        divs = self._run_mutant("k_i = derive(k, 0x55)", "k_i = derive(k, 0x54)")
+        self.assertGreater(len(divs), 0)
 
     def test_derive_boundary_mutant_is_killed(self):
         """Quiet: Derive's len(I) <= b becomes len(I) < b (visible only at length 64)."""
-        self.fail("not implemented")
+        divs = self._run_mutant("pad(i, B) if len(i) <= B", "pad(i, B) if len(i) < B")
+        self.assertGreater(len(divs), 0)
 
     def test_key_length_check_mutant_is_killed(self):
         """Quiet: the MAC key check < 32 becomes < 31 (reject versus output at key length 31)."""
-        self.fail("not implemented")
+        divs = self._run_mutant("if len(k) < 32:", "if len(k) < 31:")
+        self.assertGreater(len(divs), 0)
 
     def test_item_length_wrap_mutant_is_killed(self):
         """Quiet: Encode's length suffix uses len(x) % 65536 (visible only for a 65,536-byte item)."""
-        self.fail("not implemented")
+        divs = self._run_mutant(
+            "return bytes(x) + encode_lsbf(len(x))",
+            "return bytes(x) + encode_lsbf(len(x) % 65536)",
+        )
+        self.assertGreater(len(divs), 0)
 
     def test_item_count_wrap_mutant_is_killed(self):
         """Quiet: EncodeMSBF(n) uses n % 256 (visible only at n >= 256)."""
-        self.fail("not implemented")
+        divs = self._run_mutant(
+            "outer.update(encode_msbf(len(items)))",
+            "outer.update(encode_msbf(len(items) % 256))",
+        )
+        self.assertGreater(len(divs), 0)
 
 
 if __name__ == "__main__":
