@@ -30,12 +30,13 @@ struct SequenceFunction<H: HashFunction>: Sendable {
   /// of this call; SequenceHash passes an empty buffer.
   ///
   /// Callers guarantee the spec's pairing: an empty key with `.sequenceHash` (spec
-  /// "Worked Examples > SequenceHash": "The key value for SequenceHash is fixed as a
-  /// zero-length bytestring"), a key of at least 32 bytes with `.sequenceMAC` (spec
-  /// "SequenceMAC": "IFF len(K) >= 32"). `K_I` and `K_O` are absorbed straight from `key`
-  /// with `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)`, so no block-sized copy
-  /// of the key is made (a key longer than a block leaves an un-zeroized `H(K)`). The
-  /// customization is copied once, so `len(S)` and `S'` come from the same bytes.
+  /// "SequenceHash and SequenceMAC specification > SequenceHash":
+  /// "SequenceFunction(H, '', S, F_SEQHSH; M_1, ..., M_n)"), and a key of at least 32 bytes
+  /// with `.sequenceMAC` (spec "SequenceMAC": "IFF len(K) >= 32"). `K_I` and `K_O` are
+  /// absorbed straight from `key` with `SequenceHashSpec.absorbDerivedBlock(from:tweak:into:)`,
+  /// so no block-sized copy of the key is made. A key longer than a block leaves `H(K)`, and
+  /// the hasher that computed it, un-zeroized. The customization is copied once, so `len(S)`
+  /// and `S'` come from the same bytes.
   init(key: UnsafeRawBufferPointer, customization: some DataProtocol, function: FunctionIndicator) {
     var customizationBytes: [UInt8] = []
     for region in customization.regions {

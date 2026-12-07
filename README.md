@@ -6,7 +6,7 @@ A Swift implementation of [SequenceHash](https://github.com/C2SP/C2SP/blob/3bc97
 
 Version 0.x: the API may still change, and the package has **not been independently audited**. Only SequenceHash and SequenceMAC over SHA-256 are supported.
 
-SHA-256 SequenceHash and SequenceMAC are implemented (still unaudited 0.x). No release is tagged yet.
+No release is tagged yet.
 
 Specification pins:
 
@@ -73,7 +73,7 @@ Give each distinct use its own customization string. The API has no default; pas
 
 ## Key material
 
-The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O` when no longer needed for computations." The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviation: for a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive") states "Inputs that are longer than the block size of the underlying hash are hashed", and that digest is held briefly and not zeroized. A 32-byte key, as in the example above, avoids this.
+The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O` when no longer needed for computations." The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviation: for a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive") states "Inputs that are longer than the block size of the underlying hash are hashed", and that digest, and the hasher that computes it, are held briefly and not zeroized. A 32-byte key, as in the example above, avoids this.
 
 ## License
 

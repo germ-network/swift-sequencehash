@@ -22,7 +22,7 @@ import Crypto
 /// `K_I` and `K_O` are fed to the hasher without being copied into a block. Deviation: for
 /// a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive")
 /// states "Inputs that are longer than the block size of the underlying hash are hashed",
-/// and that digest is held briefly and not zeroized.
+/// and that digest, and the hasher that computes it, are held briefly and not zeroized.
 ///
 /// ```swift
 /// import Crypto  // SHA256 and SymmetricKey come from swift-crypto (CryptoKit on Apple platforms)
@@ -54,11 +54,13 @@ public struct SequenceMAC<H: SequenceHashFunction>: Sendable {
   /// Adds `item` as the next item in the sequence.
   ///
   /// One call is one item. Calls do not concatenate: `appendItem(a); appendItem(b)` is
-  /// the sequence `[a, b]`, not `[a + b]`. An empty `item` is an item, not a no-op. An item
-  /// can be at most `Int.max` bytes, and a MAC at most `UInt64.max` items; total input is
-  /// also bounded by SHA-256's maximum of 2^61 - 1 bytes (spec "Input lengths" table,
-  /// SHA-256 row) and is not checked, and exceeding the item or count bound traps (spec
-  /// "Encode": "Implementation documentation MUST document input length limits.").
+  /// the sequence `[a, b]`, not `[a + b]`. An empty `item` is an item, not a no-op.
+  ///
+  /// An item can be at most `Int.max` bytes and a MAC at most `UInt64.max` items;
+  /// exceeding either traps. SHA-256 also limits its input to 2^61 - 1 bytes (spec "Input
+  /// lengths" table). The inner hash absorbs 128 bytes, plus each item and 16 bytes per
+  /// item; this total is not checked. These limits are documented because the spec
+  /// ("Encode") states: "Implementation documentation MUST document input length limits."
   public mutating func appendItem(_ item: some DataProtocol) {
     function.append(item)
   }

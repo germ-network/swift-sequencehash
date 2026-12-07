@@ -25,7 +25,6 @@ enum SequenceHashSpec {
   /// the empty string pads to one full block. Used for public data only (headers); key
   /// material goes through `absorbDerivedBlock(from:tweak:into:)`.
   static func pad(_ bytes: [UInt8], toMultipleOf blockSize: Int) -> [UInt8] {
-    precondition(blockSize > 0, "blockSize must be positive")
     let remainder = bytes.count % blockSize
     if !bytes.isEmpty && remainder == 0 {
       return bytes
@@ -47,18 +46,12 @@ enum SequenceHashSpec {
     into hasher: inout H
   ) {
     let blockByteCount = H.blockByteCount
-    precondition(H.Digest.byteCount <= blockByteCount, "digest exceeds block size")
 
     func absorb(_ source: UnsafeRawBufferPointer) {
       let tweakedFirst = (source.first ?? 0) ^ tweak
       withUnsafeBytes(of: tweakedFirst) { hasher.update(bufferPointer: $0) }
-      if source.count > 1 {
-        hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: source.dropFirst()))
-      }
-      let zeroCount = blockByteCount - max(source.count, 1)
-      if zeroCount > 0 {
-        hasher.update(data: [UInt8](repeating: 0, count: zeroCount))
-      }
+      hasher.update(bufferPointer: UnsafeRawBufferPointer(rebasing: source.dropFirst()))
+      hasher.update(data: [UInt8](repeating: 0, count: blockByteCount - max(source.count, 1)))
     }
 
     if input.count <= blockByteCount {
