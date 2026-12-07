@@ -89,21 +89,87 @@ struct CCTVConformanceTests {
 
   /// All 384 CCTV SHA-256 SequenceHash vectors at the pinned commit match their digest and
   /// intermediates.
-  @Test(.disabled("not implemented"))
+  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
   func sha256HashVectorsMatch() throws {
-    Issue.record("not implemented")
+    var exercised = 0
+    for (index, v) in try CCTV.vectors(in: CCTV.sha256HashFile).enumerated() {
+      let id = "\(CCTV.sha256HashFile)[\(index)]"
+      #expect(
+        Array(SequenceHash<SHA256>.hash(v.inputs, customization: v.customizer)) == v.finalOutput,
+        "\(id) final_output")
+
+      var inner = SequenceFunction<SHA256>(hashCustomization: v.customizer)
+      for input in v.inputs { inner.append(input) }
+      #expect(Array(inner.innerDigest()) == v.innerHash, "\(id) inner_hash")
+      #expect(
+        SequenceHashSpec.innerHeader(
+          blockSize: SHA256.blockByteCount, function: .sequenceHash, keyLength: 0)
+          == v.innerHeader,
+        "\(id) inner_header")
+      #expect(
+        SequenceHashSpec.outerHeader(
+          blockSize: SHA256.blockByteCount, function: .sequenceHash,
+          customizationLength: UInt64(v.customizer.count), keyLength: 0) == v.outerHeader,
+        "\(id) outer_header")
+      exercised += 1
+    }
+    #expect(exercised == 384)
   }
 
   /// All 256 CCTV SHA-256 SequenceMAC vectors without must_fail at the pinned commit match
-  /// their code and intermediates.
-  @Test(.disabled("not implemented"))
+  /// their code and intermediates. A may_warn flag asks for nothing: the spec only permits a
+  /// warning, so these vectors are checked like any other.
+  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
   func sha256MACVectorsMatch() throws {
-    Issue.record("not implemented")
+    var exercised = 0
+    for (index, v) in try CCTV.vectors(in: CCTV.sha256MACFile).enumerated() where !v.mustFail {
+      let id = "\(CCTV.sha256MACFile)[\(index)]"
+      let key = SymmetricKey(data: v.key)
+      do {
+        let code = try SequenceMAC<SHA256>.authenticationCode(
+          for: v.inputs, using: key, customization: v.customizer)
+        #expect(Array(code) == v.finalOutput, "\(id) final_output")
+      } catch {
+        Issue.record("\(id) authenticationCode threw \(error)")
+      }
+
+      var inner = key.withUnsafeBytes {
+        SequenceFunction<SHA256>(key: $0, customization: v.customizer, function: .sequenceMAC)
+      }
+      for input in v.inputs { inner.append(input) }
+      #expect(Array(inner.innerDigest()) == v.innerHash, "\(id) inner_hash")
+      #expect(
+        SequenceHashSpec.innerHeader(
+          blockSize: SHA256.blockByteCount, function: .sequenceMAC,
+          keyLength: UInt64(v.key.count)) == v.innerHeader,
+        "\(id) inner_header")
+      #expect(
+        SequenceHashSpec.outerHeader(
+          blockSize: SHA256.blockByteCount, function: .sequenceMAC,
+          customizationLength: UInt64(v.customizer.count), keyLength: UInt64(v.key.count))
+          == v.outerHeader,
+        "\(id) outer_header")
+      exercised += 1
+    }
+    #expect(exercised == 256)
   }
 
   /// All 128 CCTV SHA-256 SequenceMAC vectors flagged must_fail are rejected with keyTooShort.
-  @Test(.disabled("not implemented"))
+  @Test(.enabled(if: CCTV.shouldRun), .disabled("engine not implemented"))
   func mustFailMACVectorsAreRejected() throws {
-    Issue.record("not implemented")
+    var exercised = 0
+    for (index, v) in try CCTV.vectors(in: CCTV.sha256MACFile).enumerated() where v.mustFail {
+      let id = "\(CCTV.sha256MACFile)[\(index)]"
+      let key = SymmetricKey(data: v.key)
+      #expect(throws: SequenceMACError.keyTooShort, "\(id) init") {
+        _ = try SequenceMAC<SHA256>(key: key, customization: v.customizer)
+      }
+      #expect(throws: SequenceMACError.keyTooShort, "\(id) authenticationCode") {
+        _ = try SequenceMAC<SHA256>.authenticationCode(
+          for: v.inputs, using: key, customization: v.customizer)
+      }
+      exercised += 1
+    }
+    #expect(exercised == 128)
   }
 }
