@@ -9,7 +9,7 @@ This API also requires a customization string for domain separation.
 
 ## Status
 
-Version 0.x: the API may still change, and it stays 0.x until an external cryptographer has reviewed it. The package is not independently audited. Only SequenceHash and SequenceMAC over SHA-256 are supported.
+Version 0.x: the API may still change. Only SequenceHash and SequenceMAC over SHA-256 are supported.
 
 No release is tagged yet.
 
@@ -82,24 +82,11 @@ See [Usage](Sources/SequenceHashing/SequenceHashing.docc/Usage.md) for the reaso
 
 ## Hash Support
 
-Only SHA-256 is supported; every other hash function is excluded, as [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) lists. `SequenceHashFunction` and `SequenceHashSupport` are public only because Swift requires them to be; an adopter cannot create the `SequenceHashSupport` that an outside conformer needs without unsafe code or a `@testable` import of a debug build.
+Only SHA-256 is supported, as [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) lists. `SequenceHashFunction` and `SequenceHashSupport` are public only because Swift requires them to be; an adopter cannot create the `SequenceHashSupport` that an outside conformer needs.
 
 ## Input limits
 
-Lengths and the item count are encoded in the spec's 16-byte `EncodeMSBF`/`EncodeLSBF` fields. The spec is defined for 128-bit width but permits smaller upper bounds; this package's limits are:
-
-| Input | Limit | Notes |
-|---|---|---|
-| Encoded values: lengths and the item count | at most `UInt64.max` | Encodings are 16 bytes with the high 8 bytes zero. |
-| Items in one hash or MAC | at most `UInt64.max` (2^64 - 1) | Appending past it traps. |
-| One item | at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones | Exceeding it traps. |
-| Customization | at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones | |
-| Key | at most ⌊`Int.max` / 8⌋ bytes: 2^60 - 1 on 64-bit platforms, 2^28 - 1 on 32-bit ones | The key's bit count is an `Int` in swift-crypto (assumed the same in CryptoKit); a longer key traps in `bitCount`. |
-| Total input | not tracked | The spec ("Input lengths") allows this: "Implementations MAY track aggregated input lengths". SHA-256 itself limits its input to 2^61 - 1 bytes (spec "Input lengths" table). The inner hash absorbs 128 bytes, plus each item and 16 bytes per item. |
-
-## Key material
-
-This package zeroizes no key material itself; what the underlying libraries wipe depends on the platform. [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) states what is and is not zeroized.
+Lengths and the item count are bounded at 64 bits; items, customizations and keys at sizes that depend on the platform. See the table in [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md#input-length-limits).
 
 ## License
 

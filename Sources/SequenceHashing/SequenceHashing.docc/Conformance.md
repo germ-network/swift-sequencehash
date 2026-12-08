@@ -1,25 +1,22 @@
 # Conformance
 
-What this package implements of C2SP SequenceHash v1.0.0, and the evidence for it.
-
 ## Spec and vectors
 
-This package implements [C2SP SequenceHash v1.0.0](https://github.com/C2SP/C2SP/blob/3bc97b2329fee167f7ff39efbbbc316c84876105/sequencehash.md) at commit `3bc97b2329fee167f7ff39efbbbc316c84876105`, and checks itself against the [CCTV SequenceHash vectors](https://github.com/C2SP/CCTV/tree/50a8ecf2a220f4c8bdc4f085789b8e85c26829e7/sequencehash) at commit `50a8ecf2a220f4c8bdc4f085789b8e85c26829e7`. The spec has no section numbers, so quotes below name the section heading they come from.
+This package implements [C2SP SequenceHash v1.0.0](https://github.com/C2SP/C2SP/blob/3bc97b2329fee167f7ff39efbbbc316c84876105/sequencehash.md) at commit `3bc97b2329fee167f7ff39efbbbc316c84876105`, checked against the [CCTV SequenceHash vectors](https://github.com/C2SP/CCTV/tree/50a8ecf2a220f4c8bdc4f085789b8e85c26829e7/sequencehash) at commit `50a8ecf2a220f4c8bdc4f085789b8e85c26829e7`. 
+As the spec doesn't have section numbers, citations are by quote.
 
 ## Supported and excluded hashes
 
-The only supported hash function is SHA-256, with block size and output length `(b, L) = (64, 32)`. The spec ("Hash function support") permits excluding hashes: "Implementations MAY reject hash functions with known security issues or short outputs. Implementations that do so MUST document excluded hash functions (either by hash function name or by criteria used for rejection)."
+SHA-256 is the only supported hash. 
 
-This package excludes every hash function other than SHA-256. By name and criterion:
+(SHA-512, SHA-512/256 and SHA-3 are in consideration for future support)
 
-- SHA-1: known weaknesses.
-- Any hash with an output shorter than 32 bytes (the spec's "short hash", `L < 32`): prohibited.
-- SHA-512, SHA-512/256 and SHA-3: not supported by this release.
-- BLAKE2: swift-crypto has no BLAKE2.
+We implement over the swift-crypto protocol `HashFunction`; 
+`SequenceHashFunction` enforces the supported hash functions. 
+Other modules cannot conform to it without unsafe code or a `@testable` import of a debug build.
+It is a compile-time seal, not a runtime check.
 
-The exclusion is enforced by ``SequenceHashFunction``, which other modules cannot conform to without unsafe code or a `@testable` import of a debug build. It is a compile-time seal, not a runtime check.
-
-The spec ("SequenceMAC") states: "Implementations MAY prohibit short hashes." This package does. The spec's short-hash SHOULDs (emit warnings, document the risks) do not arise, because a short hash cannot be selected.
+This package prohibits short hashes (under 32 bytes in width).
 
 ## Input length limits
 
@@ -86,4 +83,4 @@ SHA-256 is the only hash with evidence.
 
 ## Status and reporting
 
-The package stays at 0.x until an external cryptographer has reviewed it, and it is not independently audited. Report suspected vulnerabilities through the repository's [private vulnerability reporting](https://github.com/germ-network/swift-sequencehash/security/advisories/new), as [SECURITY.md](https://github.com/germ-network/swift-sequencehash/blob/main/SECURITY.md) describes.
+Report suspected vulnerabilities through the repository's [private vulnerability reporting](https://github.com/germ-network/swift-sequencehash/security/advisories/new), as [SECURITY.md](https://github.com/germ-network/swift-sequencehash/blob/main/SECURITY.md) describes.
