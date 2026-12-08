@@ -2,6 +2,17 @@
 
 import PackageDescription
 
+// Swift 6.2 and 6.4 disagree on which standard-library calls need an `unsafe` marker,
+// so only 6.4 and later check them; earlier compilers build the same marked source.
+#if compiler(>=6.4)
+  let memorySafetySettings: [SwiftSetting] = [
+    .strictMemorySafety(),
+    .treatWarning("StrictMemorySafety", as: .error),
+  ]
+#else
+  let memorySafetySettings: [SwiftSetting] = []
+#endif
+
 let package = Package(
   name: "swift-sequencehash",
   platforms: [
@@ -21,10 +32,7 @@ let package = Package(
     .target(
       name: "SequenceHashing",
       dependencies: [.product(name: "Crypto", package: "swift-crypto")],
-      swiftSettings: [
-        .strictMemorySafety(),
-        .treatWarning("StrictMemorySafety", as: .error),
-      ]
+      swiftSettings: memorySafetySettings
     ),
     .testTarget(
       name: "SequenceHashingTests",
