@@ -72,7 +72,7 @@ The MAC key type is swift-crypto's `SymmetricKey`. The package has no other secr
 
 ## Evidence
 
-Sources of evidence besides this package's own tests are three other implementations: a reference model written from the spec in this repository (`Scripts/reference-model/`), and the pinned Python and Go implementations ([sequencehash-py](https://github.com/trailofbits/sequencehash-py) at `e64f2026bc9698c5ec032101f2ff4e54ec3f7cec` and [sequencehash-go](https://github.com/trailofbits/sequencehash-go) at `c288092019acd53ad083d9a8865d76e1c6e27a58`). The model is this repository's own, not a third party's. The peers are cross-checks, not authority: no result here rests on a peer behavior the spec does not mandate.
+Sources of evidence besides this package's own tests are three other implementations: a reference model written from the spec in this repository (`Scripts/reference-model/`), and the pinned Python and Go implementations ([sequencehash-py](https://github.com/trailofbits/sequencehash-py) and [sequencehash-go](https://github.com/trailofbits/sequencehash-go), at the commits pinned in `Scripts/fetch-pinned.sh`). The model is this repository's own, not a third party's. The peers are cross-checks, not authority: no result here rests on a peer behavior the spec does not mandate.
 
 SHA-256 is the only hash with evidence.
 

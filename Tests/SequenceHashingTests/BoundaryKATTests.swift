@@ -29,7 +29,7 @@ struct BoundaryKATTests {
   }
 
   /// MAC codes at key lengths 32, 63, 64, 65, 129 and 300 match fixtures on which three
-  /// independent implementations agree, and keys of 0, 1 and 31 bytes are refused, as all
+  /// other implementations agree, and keys of 0, 1 and 31 bytes are refused, as all
   /// three refuse them.
   @Test
   func keyLengthBoundariesMatch() throws {
