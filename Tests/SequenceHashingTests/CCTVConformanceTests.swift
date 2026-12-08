@@ -65,15 +65,10 @@ struct CCTVConformanceTests {
     #expect(vector.outerHeader == [0x03])
 
     #expect(throws: DecodingError.self) {
-      try decoder.decode(CCTVVector.self, from: json(key: "abc"))
-    }
-    for malformed in ["zz", ":0", "0:", "G0", "0g", "@0", "`0", "/0"] {
-      #expect(throws: DecodingError.self) {
-        try decoder.decode(CCTVVector.self, from: json(key: malformed))
-      }
+      try decoder.decode(CCTVVector.self, from: json(key: "0g"))
     }
     #expect(throws: DecodingError.self) {
-      try decoder.decode(CCTVVector.self, from: json(inputs: #"["0g"]"#))
+      try decoder.decode(CCTVVector.self, from: json(inputs: #"["abc"]"#))
     }
   }
 

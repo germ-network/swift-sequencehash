@@ -102,7 +102,7 @@ struct CCTVVector: Decodable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
 
     func bytes(_ text: String, forKey key: CodingKeys) throws -> [UInt8] {
-      guard let bytes = Self.hexBytes(text) else {
+      guard let bytes = TestHex.decode(text) else {
         throw DecodingError.dataCorruptedError(
           forKey: key, in: container, debugDescription: "not an even-length hex string")
       }
@@ -126,28 +126,5 @@ struct CCTVVector: Decodable {
     innerHash = try bytes(.innerHash)
     innerHeader = try bytes(.innerHeader)
     outerHeader = try bytes(.outerHeader)
-  }
-
-  /// The bytes `text` spells in hex, or nil if it has odd length or a non-hex character.
-  private static func hexBytes(_ text: String) -> [UInt8]? {
-    let digits = Array(text.utf8)
-    guard digits.count.isMultiple(of: 2) else { return nil }
-    func value(_ digit: UInt8) -> UInt8? {
-      switch digit {
-      case UInt8(ascii: "0")...UInt8(ascii: "9"): return digit - UInt8(ascii: "0")
-      case UInt8(ascii: "a")...UInt8(ascii: "f"): return digit - UInt8(ascii: "a") + 10
-      case UInt8(ascii: "A")...UInt8(ascii: "F"): return digit - UInt8(ascii: "A") + 10
-      default: return nil
-      }
-    }
-    var result: [UInt8] = []
-    result.reserveCapacity(digits.count / 2)
-    for index in stride(from: 0, to: digits.count, by: 2) {
-      guard let high = value(digits[index]), let low = value(digits[index + 1]) else {
-        return nil
-      }
-      result.append(high << 4 | low)
-    }
-    return result
   }
 }
