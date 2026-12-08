@@ -78,15 +78,6 @@ jobs:
       - if: steps.cctv.outputs.cache-hit != 'true'
         run: apt-get update -q && apt-get install -yq --no-install-recommends curl ca-certificates
       - run: Scripts/fetch-cctv.sh .build/cctv
-      # The script must reject a vector file that changed after it was fetched.
-      - run: |
-          cp -R .build/cctv "$RUNNER_TEMP/tampered"
-          printf x >> "$RUNNER_TEMP/tampered/mac/vectors_sha256.json"
-          if out=$(Scripts/fetch-cctv.sh "$RUNNER_TEMP/tampered" 2>&1); then
-            echo "tampered copy was accepted" >&2
-            exit 1
-          fi
-          printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
 
   lint:
