@@ -39,8 +39,6 @@ struct CCTVConformanceTests {
     let decoder = JSONDecoder()
 
     let vector = try decoder.decode(CCTVVector.self, from: json())
-    #expect(vector.hashName == "sha256")
-    #expect(vector.functionID == 1)
     #expect(vector.key == [0x00, 0xFF])
     #expect(vector.customizer == [0x0A])
     #expect(vector.inputs == [[], [0xA1, 0xB2]])

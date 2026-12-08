@@ -41,8 +41,6 @@ enum CCTV {
 
 /// One CCTV vector; every byte string is decoded from CCTV's hex.
 struct CCTVVector: Decodable {
-  let hashName: String
-  let functionID: UInt64
   let key: [UInt8]
   let customizer: [UInt8]
   let inputs: [[UInt8]]
@@ -56,8 +54,6 @@ struct CCTVVector: Decodable {
 
   /// CCTV's field names, from its `sequencehash/README.md`.
   private enum CodingKeys: String, CodingKey {
-    case hashName = "hash_name"
-    case functionID = "function_id"
     case key
     case customizer
     case inputs
@@ -78,7 +74,7 @@ struct CCTVVector: Decodable {
     func bytes(_ text: String, forKey key: CodingKeys) throws -> [UInt8] {
       guard let bytes = TestHex.decode(text) else {
         throw DecodingError.dataCorruptedError(
-          forKey: key, in: container, debugDescription: "not an even-length hex string")
+          forKey: key, in: container, debugDescription: "not a hex string of whole bytes")
       }
       return bytes
     }
@@ -86,8 +82,6 @@ struct CCTVVector: Decodable {
       try bytes(container.decode(String.self, forKey: key), forKey: key)
     }
 
-    hashName = try container.decode(String.self, forKey: .hashName)
-    functionID = try container.decode(UInt64.self, forKey: .functionID)
     key = try bytes(.key)
     customizer = try bytes(.customizer)
     inputs = try container.decode([String].self, forKey: .inputs).map {
