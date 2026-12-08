@@ -4,25 +4,25 @@ import SequenceHashing
 import Testing
 
 struct BoundaryKATTests {
-  /// Hash and MAC outputs at item lengths 0, 255, 256, 257, 65535 and 65536 match the fixtures on which three independent implementations agree.
+  /// Hash and MAC outputs at item lengths 0, 255, 256, 257, 65535 and 65536 match the fixtures on which three other implementations agree.
   @Test
   func itemLengthBoundariesMatch() throws {
     try verifyGroup(.itemLength, count: 12)
   }
 
-  /// Hash and MAC outputs at item counts 0, 255, 256 and 257 match the fixtures on which three independent implementations agree.
+  /// Hash and MAC outputs at item counts 0, 255, 256 and 257 match the fixtures on which three other implementations agree.
   @Test
   func itemCountBoundariesMatch() throws {
     try verifyGroup(.itemCount, count: 8)
   }
 
-  /// Hash and MAC outputs at customization lengths 0, 63, 64, 65, 129 and 300 match the fixtures on which three independent implementations agree.
+  /// Hash and MAC outputs at customization lengths 0, 63, 64, 65, 129 and 300 match the fixtures on which three other implementations agree.
   @Test
   func customizationLengthBoundariesMatch() throws {
     try verifyGroup(.customizationLength, count: 12)
   }
 
-  /// Outputs for the boundary cross products, such as 256 empty items or an empty customization with a 300-byte key, match fixtures on which three independent implementations agree.
+  /// Outputs for the boundary cross products, such as 256 empty items or an empty customization with a 300-byte key, match fixtures on which three other implementations agree.
   @Test
   func boundaryCrossProductsMatch() throws {
     try verifyGroup(.crossProduct, count: 6)
