@@ -43,7 +43,7 @@ This package zeroizes nothing itself. What it does and does not keep:
 
 - `K` is never copied: it stays in the caller's `SymmetricKey`. `K_I` and `K_O` are fed to the hasher in pieces and never assembled into a block.
 - A ``SequenceMAC`` holds two hasher states derived from the key. They, and every copy of the value, are key-equivalent. For a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive") states "Inputs that are longer than the block size of the underlying hash are hashed", and the hasher that computes that digest is held briefly during `init`.
-- Off Apple platforms, swift-crypto wipes hasher states and `SymmetricKey` storage when they are released (swift-crypto 5.2.0: `DigestContext` in `Digest_boring.swift`, and `SecureBytes`). On Apple platforms these are CryptoKit's, which is closed source, so whether it wipes them is unknown.
+- Off Apple platforms, swift-crypto wipes hasher states and `SymmetricKey` storage when they are released (swift-crypto 5.1.0 through 5.2.0: `DigestContext` in `Digest_boring.swift`, and `SecureBytes`). On Apple platforms these are CryptoKit's, which is closed source, so whether it wipes them is unknown.
 - Nobody wipes the tweaked first byte of `K_I` and of `K_O`, which passes through a local variable, or, for a key longer than 64 bytes, the `H(K)` digest value.
 
 The MAC key type is swift-crypto's `SymmetricKey`. The package has no other secret-storage dependency. A 32-byte key avoids the over-64-byte case.
@@ -56,7 +56,7 @@ The MAC key type is swift-crypto's `SymmetricKey`. The package has no other secr
 
 ## Security properties and limits
 
-- Constant time covers the tag comparison only, and this package implements none of its own: it is the hash's `Digest ==`. At swift-crypto 5.2.0, off Apple platforms, that is a Swift loop that XORs every byte pair and tests the accumulated result. On Apple platforms it is CryptoKit's, which is closed source. In both cases constant time is the dependency's property and is not verified here.
+- Constant time covers the tag comparison only, and this package implements none of its own: it is the hash's `Digest ==`. At swift-crypto 5.1.0 through 5.2.0, off Apple platforms, that is a Swift loop that XORs every byte pair and tests the accumulated result. On Apple platforms it is CryptoKit's, which is closed source. In both cases constant time is the dependency's property and is not verified here.
 - No other operation is claimed to be constant time. The key's length is not hidden.
 - Keys shorter than 32 bytes are rejected, as the spec ("SequenceMAC") requires: "Implementations MUST reject `K` if `len(K) < 32`; initialization of SequenceMAC MUST fail." See ``SequenceMACError/keyTooShort``.
 

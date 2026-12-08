@@ -11,8 +11,6 @@ This API also requires a customization string for domain separation.
 
 Version 0.x: the API may still change. Only SequenceHash and SequenceMAC over SHA-256 are supported.
 
-No release is tagged yet.
-
 Specification pins:
 
 - Spec: `C2SP/C2SP` `sequencehash.md` @ `3bc97b2329fee167f7ff39efbbbc316c84876105` (v1.0.0)
@@ -22,12 +20,12 @@ The suite matches 640 CCTV SHA-256 vectors and checks that 128 more are rejected
 
 ## Installation
 
-Once 0.1.0 is tagged, add the package, swift-crypto and the `SequenceHashing` product to your manifest:
+Add the package, swift-crypto and the `SequenceHashing` product to your manifest:
 
 ```swift
 dependencies: [
   .package(url: "https://github.com/germ-network/swift-sequencehash.git", from: "0.1.0"),
-  .package(url: "https://github.com/apple/swift-crypto.git", from: "5.0.0"),
+  .package(url: "https://github.com/apple/swift-crypto.git", from: "5.1.0"),
 ],
 targets: [
   .target(
@@ -40,7 +38,7 @@ targets: [
 ]
 ```
 
-`SHA256` comes from [swift-crypto](https://github.com/apple/swift-crypto) (CryptoKit on Apple platforms), so your target depends on swift-crypto directly. This package requires swift-crypto 5.x.
+`SHA256` comes from [swift-crypto](https://github.com/apple/swift-crypto) (CryptoKit on Apple platforms), so your target depends on swift-crypto directly. This package requires swift-crypto 5.1 or a later 5.x release.
 
 Minimum platforms: macOS 10.15, iOS 13.2, watchOS 6.1, tvOS 13.2, Mac Catalyst 13.2. Swift 6.2 or later.
 

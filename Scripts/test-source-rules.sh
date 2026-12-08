@@ -245,33 +245,33 @@ expect_violation manifest-block-comment unscannable-syntax
 
 # Root manifest.
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0"),
     .package(url: "https://github.com/apple/swift-log.git", from: "1.0.0")'
 expect_violation second-dependency manifest-dependency
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' ''
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' ''
 expect_violation no-dependency manifest-dependency
 plant_replacing Package.swift 'apple/swift-crypto.git' 'example/swift-crypto.git'
 expect_violation replaced-dependency manifest-dependency
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0"),
     .package (path: "../other")'
 expect_violation spaced-path-dependency manifest-dependency
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"), .package(path: "../other")'
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0"), .package(path: "../other")'
 expect_violation two-dependencies-one-line manifest-dependency
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
-    .package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")'
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")'
 expect_violation duplicate-dependency manifest-dependency
 plant Package.swift 'let plantedCapability = Target.PluginCapability.buildTool()'
 expect_violation plugin-capitalized manifest-plugin
 plant_replacing Package.swift \
-  '.package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0")' \
+  '.package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0")' \
   '.package(path: "../other"),  // "https://github.com/apple/swift-crypto.git",'
 expect_violation url-in-trailing-comment manifest-dependency
 plant Package.swift 'let plantedAlias = package'

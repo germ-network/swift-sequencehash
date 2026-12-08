@@ -8,7 +8,7 @@ let package = Package(
   platforms: [.macOS(.v10_15)],
   dependencies: [
     .package(name: "swift-sequencehash", path: "../../.."),
-    .package(url: "https://github.com/apple/swift-crypto.git", "5.0.0"..<"6.0.0"),
+    .package(url: "https://github.com/apple/swift-crypto.git", "5.1.0"..<"6.0.0"),
   ],
   targets: [
     .executableTarget(
