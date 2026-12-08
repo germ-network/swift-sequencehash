@@ -41,6 +41,9 @@ jobs:
           fi
           printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
+      - run: |
+          xcodebuild docbuild -scheme swift-sequencehash -destination "generic/platform=macOS" \
+            OTHER_DOCC_FLAGS=--warnings-as-errors -quiet
 
   apple-platforms:
     runs-on: xcode-27

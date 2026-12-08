@@ -1,4 +1,4 @@
-# Cross-checks this package against an independent from-spec model and two
+# Cross-checks this package against a from-spec model in this repository and two
 # pinned peer implementations. Separate from ci.yml so ordinary CI never
 # depends on a peer. Logs show only counts and case ids; reproduce locally
 # with run.sh --seed <seed> --detail.
