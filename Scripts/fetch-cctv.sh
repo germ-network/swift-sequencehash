@@ -10,7 +10,7 @@ set -euo pipefail
 
 dest=${1:?usage: Scripts/fetch-cctv.sh <dest-dir>}
 
-# Re-pinning: also update README.md, and the counts and exclusions in the CCTV tests.
+# Re-pinning: also update README.md (pin and excluded files) and the counts in the CCTV tests.
 pin=50a8ecf2a220f4c8bdc4f085789b8e85c26829e7
 checksums='9c150328405629693e3be91dd8913753f3e6f20d76cb615d926574c2e0cc0c8b  hash/vectors_sha256.json
 28ef1fcb263e4880b4b76152319963f7312717f8a03efd7daac1944f2cc82caa  mac/vectors_sha256.json'

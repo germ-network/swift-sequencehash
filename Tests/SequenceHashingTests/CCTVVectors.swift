@@ -23,32 +23,6 @@ enum CCTV {
   /// The SHA-256 SequenceMAC vector file, relative to CCTV's `sequencehash/` directory.
   static let sha256MACFile = "mac/vectors_sha256.json"
 
-  /// The other vector files under `sequencehash/` at the pinned commit, grouped by the
-  /// reason this suite does not run them.
-  static let excludedFiles: [(reason: String, paths: [String])] = [
-    (
-      "not in this package's supported hash set (SHA-256 only)",
-      [
-        "hash/vectors_sha1.json",
-        "hash/vectors_sha512.json",
-        "hash/vectors_sha3_256.json",
-        "hash/vectors_sha3_512.json",
-        "mac/vectors_sha512.json",
-        "mac/vectors_sha3_256.json",
-        "mac/vectors_sha3_512.json",
-      ]
-    ),
-    (
-      "BLAKE2 is not provided by swift-crypto",
-      [
-        "hash/vectors_blake2b.json",
-        "hash/vectors_blake2s.json",
-        "mac/vectors_blake2b.json",
-        "mac/vectors_blake2s.json",
-      ]
-    ),
-  ]
-
   /// Whether the vector tests run: always under `CI=true`, so absent files fail rather than
   /// skip; elsewhere once `directory` exists, so a partial fetch fails and names the file.
   static var shouldRun: Bool {
@@ -67,8 +41,6 @@ enum CCTV {
 
 /// One CCTV vector; every byte string is decoded from CCTV's hex.
 struct CCTVVector: Decodable {
-  let hashName: String
-  let functionID: UInt64
   let key: [UInt8]
   let customizer: [UInt8]
   let inputs: [[UInt8]]
@@ -82,8 +54,6 @@ struct CCTVVector: Decodable {
 
   /// CCTV's field names, from its `sequencehash/README.md`.
   private enum CodingKeys: String, CodingKey {
-    case hashName = "hash_name"
-    case functionID = "function_id"
     case key
     case customizer
     case inputs
@@ -102,9 +72,9 @@ struct CCTVVector: Decodable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
 
     func bytes(_ text: String, forKey key: CodingKeys) throws -> [UInt8] {
-      guard let bytes = Self.hexBytes(text) else {
+      guard let bytes = TestHex.decode(text) else {
         throw DecodingError.dataCorruptedError(
-          forKey: key, in: container, debugDescription: "not an even-length hex string")
+          forKey: key, in: container, debugDescription: "not a hex string of whole bytes")
       }
       return bytes
     }
@@ -112,8 +82,6 @@ struct CCTVVector: Decodable {
       try bytes(container.decode(String.self, forKey: key), forKey: key)
     }
 
-    hashName = try container.decode(String.self, forKey: .hashName)
-    functionID = try container.decode(UInt64.self, forKey: .functionID)
     key = try bytes(.key)
     customizer = try bytes(.customizer)
     inputs = try container.decode([String].self, forKey: .inputs).map {
@@ -126,28 +94,5 @@ struct CCTVVector: Decodable {
     innerHash = try bytes(.innerHash)
     innerHeader = try bytes(.innerHeader)
     outerHeader = try bytes(.outerHeader)
-  }
-
-  /// The bytes `text` spells in hex, or nil if it has odd length or a non-hex character.
-  private static func hexBytes(_ text: String) -> [UInt8]? {
-    let digits = Array(text.utf8)
-    guard digits.count.isMultiple(of: 2) else { return nil }
-    func value(_ digit: UInt8) -> UInt8? {
-      switch digit {
-      case UInt8(ascii: "0")...UInt8(ascii: "9"): return digit - UInt8(ascii: "0")
-      case UInt8(ascii: "a")...UInt8(ascii: "f"): return digit - UInt8(ascii: "a") + 10
-      case UInt8(ascii: "A")...UInt8(ascii: "F"): return digit - UInt8(ascii: "A") + 10
-      default: return nil
-      }
-    }
-    var result: [UInt8] = []
-    result.reserveCapacity(digits.count / 2)
-    for index in stride(from: 0, to: digits.count, by: 2) {
-      guard let high = value(digits[index]), let low = value(digits[index + 1]) else {
-        return nil
-      }
-      result.append(high << 4 | low)
-    }
-    return result
   }
 }

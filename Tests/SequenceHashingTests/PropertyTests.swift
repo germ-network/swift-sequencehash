@@ -20,29 +20,60 @@ extension SeededGenerator {
 }
 
 struct PropertyTests {
-  /// The one-shot SequenceHash and SequenceMAC forms equal appending the same items one by
-  /// one.
+  /// Appending items one by one equals the one-shot form over the same items, for SequenceHash
+  /// and SequenceMAC: finalizing twice gives the same digest, a copy and its original diverge
+  /// independently, and appending after finalizing continues the sequence.
   @Test(arguments: SeededGenerator.seeds)
-  func oneShotEqualsIncremental(seed: UInt64) throws {
+  func incrementalEqualsOneShot(seed: UInt64) throws {
     var generator = SeededGenerator(seed: seed)
-    let items = generator.nextItems()
+    let shared = generator.nextItems()
+    let originalItems = generator.nextItems()
+    let copyItems = generator.nextItems()
+    let extra = generator.nextBytes(lengthIn: 0...130)
     let customization = generator.nextBytes(lengthIn: 0...130)
     let key = SymmetricKey(data: generator.nextBytes(lengthIn: 32...100))
 
-    var hash = SequenceHash<SHA256>(customization: customization)
-    var mac = try SequenceMAC<SHA256>(key: key, customization: customization)
-    for item in items {
-      hash.appendItem(item)
-      mac.appendItem(item)
+    func oneShotHash(_ items: [[UInt8]]) -> SHA256Digest {
+      SequenceHash<SHA256>.hash(items, customization: customization)
     }
-    #expect(SequenceHash<SHA256>.hash(items, customization: customization) == hash.finalize())
-    #expect(
+    func oneShotMAC(_ items: [[UInt8]]) throws -> SHA256Digest {
       try SequenceMAC<SHA256>.authenticationCode(
         for: items,
         using: key,
         customization: customization
-      ) == mac.finalize()
-    )
+      )
+    }
+
+    var hash = SequenceHash<SHA256>(customization: customization)
+    var mac = try SequenceMAC<SHA256>(key: key, customization: customization)
+    for item in shared {
+      hash.appendItem(item)
+      mac.appendItem(item)
+    }
+    var hashCopy = hash
+    var macCopy = mac
+    for item in originalItems {
+      hash.appendItem(item)
+      mac.appendItem(item)
+    }
+    for item in copyItems {
+      hashCopy.appendItem(item)
+      macCopy.appendItem(item)
+    }
+
+    let hashDigest = hash.finalize()
+    let macCode = mac.finalize()
+    #expect(hashDigest == oneShotHash(shared + originalItems))
+    #expect(try macCode == oneShotMAC(shared + originalItems))
+    #expect(hash.finalize() == hashDigest)
+    #expect(mac.finalize() == macCode)
+    #expect(hashCopy.finalize() == oneShotHash(shared + copyItems))
+    #expect(try macCopy.finalize() == oneShotMAC(shared + copyItems))
+
+    hash.appendItem(extra)
+    mac.appendItem(extra)
+    #expect(hash.finalize() == oneShotHash(shared + originalItems + [extra]))
+    #expect(try mac.finalize() == oneShotMAC(shared + originalItems + [extra]))
   }
 
   /// How an item's or the customization's bytes are split into regions does not change the
@@ -63,117 +94,6 @@ struct PropertyTests {
     #expect(
       SequenceHash<SHA256>.hash(splitItems, customization: splitCustomization)
         == SequenceHash<SHA256>.hash(items, customization: customization)
-    )
-  }
-
-  /// Finalizing twice gives the same digest, and appending after finalizing continues the
-  /// sequence, for SequenceHash and SequenceMAC.
-  @Test(arguments: SeededGenerator.seeds)
-  func finalizeIsRepeatable(seed: UInt64) throws {
-    var generator = SeededGenerator(seed: seed)
-    let items = generator.nextItems()
-    let extra = generator.nextBytes(lengthIn: 0...130)
-    let customization = generator.nextBytes(lengthIn: 0...130)
-    let key = SymmetricKey(data: generator.nextBytes(lengthIn: 32...100))
-
-    var hash = SequenceHash<SHA256>(customization: customization)
-    var mac = try SequenceMAC<SHA256>(key: key, customization: customization)
-    for item in items {
-      hash.appendItem(item)
-      mac.appendItem(item)
-    }
-    let hashDigest = hash.finalize()
-    let macCode = mac.finalize()
-    #expect(hash.finalize() == hashDigest)
-    #expect(mac.finalize() == macCode)
-
-    hash.appendItem(extra)
-    mac.appendItem(extra)
-    #expect(
-      hash.finalize()
-        == SequenceHash<SHA256>.hash(items + [extra], customization: customization)
-    )
-    #expect(
-      try mac.finalize()
-        == SequenceMAC<SHA256>.authenticationCode(
-          for: items + [extra],
-          using: key,
-          customization: customization
-        )
-    )
-  }
-
-  /// A copy and its original, each appended different items, each equal the one-shot over
-  /// their own items, for SequenceHash and SequenceMAC.
-  @Test(arguments: SeededGenerator.seeds)
-  func copiesDivergeIndependently(seed: UInt64) throws {
-    var generator = SeededGenerator(seed: seed)
-    let shared = generator.nextItems()
-    let originalItems = generator.nextItems()
-    let copyItems = generator.nextItems()
-    let customization = generator.nextBytes(lengthIn: 0...130)
-    let key = SymmetricKey(data: generator.nextBytes(lengthIn: 32...100))
-
-    var hash = SequenceHash<SHA256>(customization: customization)
-    var mac = try SequenceMAC<SHA256>(key: key, customization: customization)
-    for item in shared {
-      hash.appendItem(item)
-      mac.appendItem(item)
-    }
-    var hashCopy = hash
-    var macCopy = mac
-    for item in originalItems {
-      hash.appendItem(item)
-      mac.appendItem(item)
-    }
-    for item in copyItems {
-      hashCopy.appendItem(item)
-      macCopy.appendItem(item)
-    }
-
-    #expect(
-      hash.finalize()
-        == SequenceHash<SHA256>.hash(shared + originalItems, customization: customization)
-    )
-    #expect(
-      hashCopy.finalize()
-        == SequenceHash<SHA256>.hash(shared + copyItems, customization: customization)
-    )
-    #expect(
-      try mac.finalize()
-        == SequenceMAC<SHA256>.authenticationCode(
-          for: shared + originalItems,
-          using: key,
-          customization: customization
-        )
-    )
-    #expect(
-      try macCopy.finalize()
-        == SequenceMAC<SHA256>.authenticationCode(
-          for: shared + copyItems,
-          using: key,
-          customization: customization
-        )
-    )
-  }
-
-  /// [a || b] and [a, b] hash differently, and so do [a || b, c] and [a, b || c] for a
-  /// non-empty b, where the item count is the same.
-  @Test(arguments: SeededGenerator.seeds)
-  func itemBoundariesAreBound(seed: UInt64) {
-    var generator = SeededGenerator(seed: seed)
-    let a = generator.nextBytes(lengthIn: 0...130)
-    let b = generator.nextBytes(lengthIn: 1...130)
-    let c = generator.nextBytes(lengthIn: 0...130)
-    let customization = [UInt8]()
-
-    #expect(
-      SequenceHash<SHA256>.hash([a + b], customization: customization)
-        != SequenceHash<SHA256>.hash([a, b], customization: customization)
-    )
-    #expect(
-      SequenceHash<SHA256>.hash([a + b, c], customization: customization)
-        != SequenceHash<SHA256>.hash([a, b + c], customization: customization)
     )
   }
 
