@@ -23,32 +23,6 @@ enum CCTV {
   /// The SHA-256 SequenceMAC vector file, relative to CCTV's `sequencehash/` directory.
   static let sha256MACFile = "mac/vectors_sha256.json"
 
-  /// The other vector files under `sequencehash/` at the pinned commit, grouped by the
-  /// reason this suite does not run them.
-  static let excludedFiles: [(reason: String, paths: [String])] = [
-    (
-      "not in this package's supported hash set (SHA-256 only)",
-      [
-        "hash/vectors_sha1.json",
-        "hash/vectors_sha512.json",
-        "hash/vectors_sha3_256.json",
-        "hash/vectors_sha3_512.json",
-        "mac/vectors_sha512.json",
-        "mac/vectors_sha3_256.json",
-        "mac/vectors_sha3_512.json",
-      ]
-    ),
-    (
-      "BLAKE2 is not provided by swift-crypto",
-      [
-        "hash/vectors_blake2b.json",
-        "hash/vectors_blake2s.json",
-        "mac/vectors_blake2b.json",
-        "mac/vectors_blake2s.json",
-      ]
-    ),
-  ]
-
   /// Whether the vector tests run: always under `CI=true`, so absent files fail rather than
   /// skip; elsewhere once `directory` exists, so a partial fetch fails and names the file.
   static var shouldRun: Bool {

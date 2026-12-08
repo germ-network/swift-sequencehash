@@ -18,6 +18,8 @@ Specification pins:
 - Spec: `C2SP/C2SP` `sequencehash.md` @ `3bc97b2329fee167f7ff39efbbbc316c84876105` (v1.0.0)
 - Test vectors: `C2SP/CCTV` @ `50a8ecf2a220f4c8bdc4f085789b8e85c26829e7`
 
+The suite runs CCTV's `sequencehash/hash/vectors_sha256.json` and `sequencehash/mac/vectors_sha256.json`. It does not run the SHA-1, SHA-512, SHA3-256 and SHA3-512 files (`hash/vectors_sha1.json`, `hash/vectors_sha512.json`, `hash/vectors_sha3_256.json`, `hash/vectors_sha3_512.json`, `mac/vectors_sha512.json`, `mac/vectors_sha3_256.json`, `mac/vectors_sha3_512.json`), which are outside the supported hash set, or the BLAKE2b and BLAKE2s files (`hash/vectors_blake2b.json`, `hash/vectors_blake2s.json`, `mac/vectors_blake2b.json`, `mac/vectors_blake2s.json`), because swift-crypto has no BLAKE2.
+
 ## Installation
 
 Once 0.1.0 is tagged, add the package, swift-crypto and the `SequenceHashing` product to your manifest:
