@@ -40,13 +40,13 @@ struct SequenceFunction<H: HashFunction>: Sendable {
   init(key: UnsafeRawBufferPointer, customization: some DataProtocol, function: FunctionIndicator) {
     var customizationBytes: [UInt8] = []
     for region in customization.regions {
-      region.withUnsafeBytes { customizationBytes.append(contentsOf: $0) }
+      unsafe region.withUnsafeBytes { unsafe customizationBytes.append(contentsOf: $0) }
     }
     let keyLength = UInt64(key.count)
     let blockByteCount = H.blockByteCount
 
     var innerHasher = H()
-    SequenceHashSpec.absorbDerivedBlock(from: key, tweak: 0x55, into: &innerHasher)
+    unsafe SequenceHashSpec.absorbDerivedBlock(from: key, tweak: 0x55, into: &innerHasher)
     innerHasher.update(
       data: SequenceHashSpec.innerHeader(
         blockSize: blockByteCount,
@@ -56,7 +56,7 @@ struct SequenceFunction<H: HashFunction>: Sendable {
     )
 
     var outerHasher = H()
-    SequenceHashSpec.absorbDerivedBlock(from: key, tweak: 0xaa, into: &outerHasher)
+    unsafe SequenceHashSpec.absorbDerivedBlock(from: key, tweak: 0xaa, into: &outerHasher)
     outerHasher.update(
       data: SequenceHashSpec.outerHeader(
         blockSize: blockByteCount,
@@ -66,7 +66,7 @@ struct SequenceFunction<H: HashFunction>: Sendable {
       )
     )
     customizationBytes.withUnsafeBytes {
-      SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: 0x00, into: &outerHasher)
+      unsafe SequenceHashSpec.absorbDerivedBlock(from: $0, tweak: 0x00, into: &outerHasher)
     }
 
     inner = innerHasher
@@ -78,8 +78,8 @@ struct SequenceFunction<H: HashFunction>: Sendable {
   mutating func append(_ item: some DataProtocol) {
     var total = 0
     for region in item.regions {
-      region.withUnsafeBytes {
-        inner.update(bufferPointer: $0)
+      unsafe region.withUnsafeBytes {
+        unsafe inner.update(bufferPointer: $0)
         total += $0.count
       }
     }
@@ -97,7 +97,7 @@ struct SequenceFunction<H: HashFunction>: Sendable {
     var result = outer
     result.update(data: SequenceHashSpec.encodeMSBF(count))
     result.update(data: SequenceHashSpec.encodeMSBF(UInt64(H.Digest.byteCount)))
-    innerDigest().withUnsafeBytes { result.update(bufferPointer: $0) }
+    unsafe innerDigest().withUnsafeBytes { unsafe result.update(bufferPointer: $0) }
     return result.finalize()
   }
 }

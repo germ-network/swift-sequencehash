@@ -1,3 +1,7 @@
 .build/
 .swiftpm/
 Package.resolved
+crash-*
+leak-*
+timeout-*
+oom-*

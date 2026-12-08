@@ -88,6 +88,17 @@ jobs:
           fi
           printf '%s\n' "$out" | grep -q mac/vectors_sha256.json
       - run: swift test
+      # The library target must reject an unsafe use that is not marked `unsafe`.
+      # Package.swift turns the check on from Swift 6.4.
+      - if: matrix.swift != '6.2'
+        run: |
+          printf '\nfunc planted(_ p: UnsafeRawBufferPointer) -> UInt8 { p[0] }\n' \
+            >> Sources/SequenceHashing/Encoding.swift
+          if out=$(swift build --target SequenceHashing 2>&1); then
+            echo "an unmarked unsafe use was accepted" >&2
+            exit 1
+          fi
+          printf '%s\n' "$out" | grep -Eq "Encoding\.swift:[0-9]+:[0-9]+: .*error: .*not marked with 'unsafe'"
 
   lint:
     runs-on: ubuntu-latest
@@ -98,3 +109,41 @@ jobs:
         with:
           persist-credentials: false
       - run: swift format lint --strict -r -p Package.swift Sources Tests
+      - run: Scripts/source-rules.sh
+      - run: Scripts/test-source-rules.sh
+
+  # A 32-bit target: wasm32 has a 4-byte Int, and the full suite runs under wasmkit.
+  # The Swift patch version and the SDK checksum are bumped together by hand.
+  wasm32:
+    runs-on: ubuntu-latest
+    container: swift:6.4.3-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: cctv
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/cctv
+          key: cctv-${{ hashFiles('Scripts/fetch-cctv.sh') }}
+      - if: steps.cctv.outputs.cache-hit != 'true'
+        run: apt-get update -q && apt-get install -yq --no-install-recommends curl ca-certificates
+      - run: Scripts/fetch-cctv.sh .build/cctv
+      - run: |
+          swift sdk install \
+            https://download.swift.org/swift-6.4.3-release/wasm-sdk/swift-6.4.3-RELEASE/swift-6.4.3-RELEASE_wasm.artifactbundle.tar.gz \
+            --checksum 5f24408dc9737ce4cb23b7e3ed4306cabfa02cc02f22ab260b14579b955d4b12
+      - run: swift build --build-tests --swift-sdk swift-6.4.3-RELEASE_wasm
+      # A skipped test also exits 0, so the vector tests must be reported as passed.
+      - run: |
+          set -eu
+          runner="$(swift build --show-bin-path --swift-sdk swift-6.4.3-RELEASE_wasm)/SequenceHashingTests-test-runner.wasm"
+          log="$RUNNER_TEMP/wasm32-tests.log"
+          status=0
+          wasmkit run --env CI=true --dir "$PWD" "$runner" --testing-library swift-testing \
+            >"$log" 2>&1 || status=$?
+          cat "$log"
+          [ "$status" -eq 0 ]
+          grep -Eq 'Test sha256HashVectorsMatch\(\) passed' "$log"
+          grep -Eq 'Test sha256MACVectorsMatch\(\) passed' "$log"

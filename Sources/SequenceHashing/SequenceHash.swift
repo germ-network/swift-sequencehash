@@ -41,7 +41,7 @@ public struct SequenceHash<H: SequenceHashFunction>: Sendable {
   public init(customization: some DataProtocol) {
     // Evaluated so that a conformance faking its support token traps here.
     _ = H.sequenceHashSupport
-    function = SequenceFunction(
+    function = unsafe SequenceFunction(
       key: UnsafeRawBufferPointer(start: nil, count: 0),
       customization: customization,
       function: .sequenceHash
