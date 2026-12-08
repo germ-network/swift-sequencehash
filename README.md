@@ -9,7 +9,7 @@ This API also requires a customization string for domain separation.
 
 ## Status
 
-Version 0.x: the API may still change. Only SequenceHash and SequenceMAC over SHA-256 are supported.
+Version 0.x: the API may still change, and it stays 0.x until an external cryptographer has reviewed it. The package is not independently audited. Only SequenceHash and SequenceMAC over SHA-256 are supported.
 
 No release is tagged yet.
 
@@ -18,7 +18,7 @@ Specification pins:
 - Spec: `C2SP/C2SP` `sequencehash.md` @ `3bc97b2329fee167f7ff39efbbbc316c84876105` (v1.0.0)
 - Test vectors: `C2SP/CCTV` @ `50a8ecf2a220f4c8bdc4f085789b8e85c26829e7`
 
-The suite runs CCTV's `sequencehash/hash/vectors_sha256.json` and `sequencehash/mac/vectors_sha256.json`. It does not run the SHA-1, SHA-512, SHA3-256 and SHA3-512 files (`hash/vectors_sha1.json`, `hash/vectors_sha512.json`, `hash/vectors_sha3_256.json`, `hash/vectors_sha3_512.json`, `mac/vectors_sha512.json`, `mac/vectors_sha3_256.json`, `mac/vectors_sha3_512.json`), which are outside the supported hash set, or the BLAKE2b and BLAKE2s files (`hash/vectors_blake2b.json`, `hash/vectors_blake2s.json`, `mac/vectors_blake2b.json`, `mac/vectors_blake2s.json`), because swift-crypto has no BLAKE2.
+The suite matches 640 CCTV SHA-256 vectors and checks that 128 more are rejected as the spec requires. It does not run the other 11 CCTV files (other hashes, and BLAKE2). It also matches 47 known answers at length and count boundaries, on which three other implementations agree. [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) lists every limit and deviation from the spec, and the evidence; [Usage](Sources/SequenceHashing/SequenceHashing.docc/Usage.md) says how to build an unambiguous input.
 
 ## Installation
 
@@ -74,30 +74,32 @@ if !mac.isValidAuthenticationCode(received) { /* reject */ }
 
 Give each distinct use its own customization string; the API has no default.
 
+- One `appendItem` call is one item; calls do not concatenate.
+- Optional fields need a fixed position and an explicit presence marker.
+- Pass keys only through `SequenceMAC`, never as an item or customization of `SequenceHash`.
+
+See [Usage](Sources/SequenceHashing/SequenceHashing.docc/Usage.md) for the reasoning.
+
 ## Hash Support
 
-This package currently only wraps swift-crypto's `SHA-256`. To permit future adoption of other swift-crypto `HashFunction` conformers such
-as SHA-3, `SequenceHash` and `SequenceMAC` are generic over `SequenceHashFunction`.
-
-`SequenceHashFunction` and `SequenceHashSupport` are public only because Swift
-requires them to be. It's not intended for an adopter to create the
-`SequenceHashSupport` that an outside conformer needs.
+Only SHA-256 is supported; every other hash function is excluded, as [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) lists. `SequenceHashFunction` and `SequenceHashSupport` are public only because Swift requires them to be; an adopter cannot create the `SequenceHashSupport` that an outside conformer needs without unsafe code or a `@testable` import of a debug build.
 
 ## Input limits
 
-Lengths and the item count are encoded in the spec's 16-byte `EncodeMSBF`/`EncodeLSBF` fields.
-The spec is defined for 128 bit width but permits smaller upper bounds.
-- Our implementation is bounded at 64-bit.
-- An item, the customization and a SequenceMAC key are each at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones such as watchOS on `arm64_32`.
-- A hash or MAC takes at most 2^64 - 1 items; appending past that traps.
-- SHA-256 limits its total input to 2^61 - 1 bytes (spec "Input lengths" table). This package does not track the total, which the spec allows.
+Lengths and the item count are encoded in the spec's 16-byte `EncodeMSBF`/`EncodeLSBF` fields. The spec is defined for 128-bit width but permits smaller upper bounds; this package's limits are:
 
-The spec's encoder examples at or above 2^64, and its error examples for -1 and 2^128, can't be expressed at this width. The tests check the low 8 bytes of the two wide examples instead.
+| Input | Limit | Notes |
+|---|---|---|
+| Encoded values: lengths and the item count | at most `UInt64.max` | Encodings are 16 bytes with the high 8 bytes zero. |
+| Items in one hash or MAC | at most `UInt64.max` (2^64 - 1) | Appending past it traps. |
+| One item | at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones | Exceeding it traps. |
+| Customization | at most `Int.max` bytes: 2^63 - 1 on 64-bit platforms, 2^31 - 1 on 32-bit ones | |
+| Key | at most ⌊`Int.max` / 8⌋ bytes: 2^60 - 1 on 64-bit platforms, 2^28 - 1 on 32-bit ones | The key's bit count is an `Int` in swift-crypto (assumed the same in CryptoKit); a longer key traps in `bitCount`. |
+| Total input | not tracked | The spec ("Input lengths") allows this: "Implementations MAY track aggregated input lengths". SHA-256 itself limits its input to 2^61 - 1 bytes (spec "Input lengths" table). The inner hash absorbs 128 bytes, plus each item and 16 bytes per item. |
 
 ## Key material
 
-The spec ("SequenceMAC") states: "Implementations SHOULD zeroize `K`, `K_I`, and `K_O` when no longer needed for computations."
-The key stays in your `SymmetricKey`, which swift-crypto (CryptoKit on Apple platforms) wipes on release, and `K_I` and `K_O` go straight into the hasher without being copied into a block. The hasher states which a `SequenceMAC` holds, and copies of it, are key-equivalent and are not zeroized. Deviations: the first byte of `K_I` and of `K_O` passes through a local variable, which is not zeroized. And for a key longer than the hash's block size (64 bytes for SHA-256), the spec ("Derive") states "Inputs that are longer than the block size of the underlying hash are hashed", and that digest, and the hasher that computes it, are held briefly and not zeroized. A 32-byte key, as in the example above, avoids the second.
+This package zeroizes no key material itself; what the underlying libraries wipe depends on the platform. [Conformance](Sources/SequenceHashing/SequenceHashing.docc/Conformance.md) states what is and is not zeroized.
 
 ## License
 
